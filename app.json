@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "EZabita",
+    "slug": "EZabita",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./uygulamalogo.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.mesut60.ezabita",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./uygulamalogo.png",
+        "backgroundColor": "#ffffff"
+      },
+      "edgeToEdgeEnabled": true,
+      "package": "com.mesut60.ezabita"
+    },
+    "web": {
+      "favicon": "./uygulamalogo.png",
+      "port": 8080
+    },
+    "extra": {
+      "eas": {
+        "projectId": "236d5239-5ccb-478c-a666-10cbca9076f9"
+      }
+    }
+  }
+}
