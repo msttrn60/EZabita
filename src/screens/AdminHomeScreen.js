@@ -67,6 +67,10 @@ export default function AdminHomeScreen({ navigation, user }) {
               <MaterialCommunityIcons name="book-open-variant" size={28} color="#103d7d" />
               <Text style={styles.linkLabel}>Yönetmelik</Text>
             </Pressable>
+            <Pressable style={styles.linkCard} onPress={() => navigation.navigate('CezaTutanakSorgula')}>
+              <MaterialCommunityIcons name="file-search" size={28} color="#103d7d" />
+              <Text style={styles.linkLabel}>Ceza Tutanığı Sorgula</Text>
+            </Pressable>
           </View>
           <View style={styles.linkRow}>
             <Pressable style={styles.managementCard} onPress={() => navigation.navigate('UserManagement')}>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { SafeAreaView, StyleSheet, Text, View, Pressable, TextInput, ScrollView, Alert } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const YONETMELIK_KEY = '@ezabita_yonetmelikler';
@@ -47,6 +48,95 @@ export default function YonetmelikEkleScreen({ navigation }) {
       Alert.alert('Hata', 'Lütfen bir başlık girin.');
       return;
     }
+
+    // Excel dosyası yükleme fonksiyonu
+    const excelYukle = async () => {
+      try {
+        const result = await DocumentPicker.getDocumentAsync({
+          type: [
+            'application/vnd.ms-excel',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'application/vnd.ms-excel.sheet.macroEnabled.12',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+          ],
+          copyToCacheDirectory: true,
+        });
+
+        if (!result.canceled && result.assets && result.assets.length > 0) {
+          const excelDosya = result.assets[0];
+          console.log('Excel dosyası seçildi:', excelDosya.name);
+          
+          // Excel dosyasını işle
+          await isleExcelDosyasi(excelDosya);
+        }
+      } catch (error) {
+        Alert.alert('Hata', 'Excel dosyası seçilirken bir hata oluştu.');
+        console.error('Excel dosyası seçme hatası:', error);
+      }
+    };
+
+    const isleExcelDosyasi = async (excelDosya) => {
+      try {
+        // Excel dosyasını oku
+        const response = await fetch(excelDosya.uri);
+        const blob = await response.blob();
+        
+        // Base64'e çevir
+        const reader = new FileReader();
+        reader.readAsDataURL(blob);
+        
+        const base64Data = await new Promise((resolve, reject) => {
+          reader.onloadend = () => {
+            const result = reader.result;
+            if (result && typeof result === 'string') {
+              resolve(result);
+            } else {
+              reject('Base64 çevrilemedi');
+            }
+          };
+          reader.onerror = () => reject('Base64 okuma hatası');
+        });
+
+        // Mevcut yönetmelikleri al
+        const mevcutYonetmelikler = await AsyncStorage.getItem(YONETMELIK_KEY);
+        const yonetmelikler = mevcutYonetmelikler ? JSON.parse(mevcutYonetmelikler) : [];
+
+        // Yeni yönetmelik nesnesi oluştur
+        const yeniYonetmelik = {
+          id: Date.now().toString(),
+          baslik: baslik.trim() || excelDosya.name.replace(/\.[^/.]+$/, ""),
+          aciklama: aciklama.trim() || "Excel dosyasından yüklendi",
+          dosyaAdi: excelDosya.name,
+          dosyaUri: base64Data,
+          dosyaTipi: excelDosya.mimeType,
+          dosyaBoyutu: excelDosya.size,
+          eklenmeTarihi: new Date().toISOString(),
+          tur: 'Excel'
+        };
+
+        // Yeni yönetmeliği ekle
+        yonetmelikler.push(yeniYonetmelik);
+
+        // AsyncStorage'a kaydet
+        await AsyncStorage.setItem(YONETMELIK_KEY, JSON.stringify(yonetmelikler));
+
+        Alert.alert('Başarılı', 'Excel dosyası başarıyla eklendi.', [
+          {
+            text: 'Tamam',
+            onPress: () => navigation.goBack()
+          }
+        ]);
+
+        // Formu temizle
+        setBaslik('');
+        setAciklama('');
+        setDosya(null);
+
+      } catch (error) {
+        console.error('Excel dosyası işleme hatası:', error);
+        Alert.alert('Hata', 'Excel dosyası işlenirken bir hata oluştu.');
+      }
+    };
 
     if (!dosya) {
       Alert.alert('Hata', 'Lütfen bir dosya seçin.');
@@ -195,7 +285,18 @@ export default function YonetmelikEkleScreen({ navigation }) {
                 color="#103d7d" 
               />
               <Text style={styles.dosyaButtonText}>
-                {dosya ? dosya.name : 'Dosya Seç (PDF veya Resim)'}
+                {dosya ? dosya.name : 'Dosya Seç (PDF, Resim veya Excel)'}
+              </Text>
+            </Pressable>
+            
+            <Pressable style={[styles.excelButton, !dosya && styles.excelButtonDisabled]} onPress={excelYukle}>
+              <MaterialCommunityIcons 
+                name="file-excel" 
+                size={24} 
+                color="#28a745" 
+              />
+              <Text style={styles.excelButtonText}>
+                Excel Yükle
               </Text>
             </Pressable>
             {dosya && (
@@ -311,6 +412,29 @@ const styles = StyleSheet.create({
   buttonText: {
     color: '#fff',
     fontWeight: '700',
+    fontSize: 16,
+  },
+  excelButton: {
+    backgroundColor: '#28a745',
+    borderRadius: 14,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderWidth: 2,
+    borderColor: '#28a745',
+    borderStyle: 'dashed',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 10,
+  },
+  excelButtonDisabled: {
+    backgroundColor: '#cccccc',
+    borderColor: '#cccccc',
+  },
+  excelButtonText: {
+    color: 'white',
+    fontWeight: '600',
+    marginLeft: 10,
     fontSize: 16,
   },
 });

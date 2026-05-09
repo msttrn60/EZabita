@@ -17,6 +17,16 @@ import TebligScreen from './src/screens/TebligScreen';
 import YonetmelikEkleScreen from './src/screens/YonetmelikEkleScreen';
 import PDFGoruntulemeScreen from './src/screens/PDFGoruntulemeScreen';
 import ResimGoruntulemeScreen from './src/screens/ResimGoruntulemeScreen';
+import IdariYaptirimKararTutanagiScreen from './src/screens/IdariYaptirimKararTutanagiScreen';
+import TespitTutanagiScreen from './src/screens/TespitTutanagiScreen';
+import IhtarnameScreen from './src/screens/IhtarnameScreen';
+import MuhurlemeTutanagiScreen from './src/screens/MuhurlemeTutanagiScreen';
+import MuhurFekkiTutanagiScreen from './src/screens/MuhurFekkiTutanagiScreen';
+import MuhurAcmaTutanagiScreen from './src/screens/MuhurAcmaTutanagiScreen';
+import ElTutanagiScreen from './src/screens/ElTutanagiScreen';
+import BelediyeUcretTarifesiScreen from './src/screens/BelediyeUcretTarifesiScreen';
+import ExcelVeriGirisiScreen from './src/screens/ExcelVeriGirisiScreen';
+import CezaTutanakSorgulaScreen from './src/screens/CezaTutanakSorgulaScreen';
 
 const Stack = createNativeStackNavigator();
 const STORAGE_KEY = '@ezabita_users';
@@ -229,6 +239,62 @@ export default function App() {
           )}
         </Stack.Screen>
 
+        <Stack.Screen name="IdariYaptirimKararTutanagi" options={{ title: 'İdari Yaptırım Karar Tutanağı' }}>
+          {(props) => (
+            <ProtectedScreen {...props} user={user}>
+              <IdariYaptirimKararTutanagiScreen {...props} />
+            </ProtectedScreen>
+          )}
+        </Stack.Screen>
+
+        <Stack.Screen name="TespitTutanagi" options={{ title: 'Tespit Tutanağı' }}>
+          {(props) => (
+            <ProtectedScreen {...props} user={user}>
+              <TespitTutanagiScreen {...props} />
+            </ProtectedScreen>
+          )}
+        </Stack.Screen>
+
+        <Stack.Screen name="Ihtarname" options={{ title: 'İhtarname' }}>
+          {(props) => (
+            <ProtectedScreen {...props} user={user}>
+              <IhtarnameScreen {...props} />
+            </ProtectedScreen>
+          )}
+        </Stack.Screen>
+
+        <Stack.Screen name="MuhurlemeTutanagi" options={{ title: 'Mühürleme Tutanağı' }}>
+          {(props) => (
+            <ProtectedScreen {...props} user={user}>
+              <MuhurlemeTutanagiScreen {...props} />
+            </ProtectedScreen>
+          )}
+        </Stack.Screen>
+
+        <Stack.Screen name="MuhurFekkiTutanagi" options={{ title: 'Mühür Fekki Tutanağı' }}>
+          {(props) => (
+            <ProtectedScreen {...props} user={user}>
+              <MuhurFekkiTutanagiScreen {...props} />
+            </ProtectedScreen>
+          )}
+        </Stack.Screen>
+
+        <Stack.Screen name="MuhurAcmaTutanagi" options={{ title: 'Mühür Açma Tutanağı' }}>
+          {(props) => (
+            <ProtectedScreen {...props} user={user}>
+              <MuhurAcmaTutanagiScreen {...props} />
+            </ProtectedScreen>
+          )}
+        </Stack.Screen>
+
+        <Stack.Screen name="ElTutanagi" options={{ title: 'El Tutanağı' }}>
+          {(props) => (
+            <ProtectedScreen {...props} user={user}>
+              <ElTutanagiScreen {...props} />
+            </ProtectedScreen>
+          )}
+        </Stack.Screen>
+
         <Stack.Screen name="Yonetmelik" options={{ title: 'Yönetmelik ve Kanunlar' }}>
           {(props) => (
             <ProtectedScreen {...props} user={user}>
@@ -277,6 +343,22 @@ export default function App() {
           )}
         </Stack.Screen>
 
+        <Stack.Screen name="BelediyeUcretTarifesi" options={{ title: 'Belediye Ücret Tarifesi' }}>
+          {(props) => (
+            <ProtectedScreen {...props} user={user}>
+              <BelediyeUcretTarifesiScreen {...props} user={user} />
+            </ProtectedScreen>
+          )}
+        </Stack.Screen>
+
+        <Stack.Screen name="ExcelVeriGirisi" options={{ title: 'Excel Veri Girişi' }}>
+          {(props) => (
+            <ProtectedScreen {...props} user={user}>
+              <ExcelVeriGirisiScreen {...props} user={user} />
+            </ProtectedScreen>
+          )}
+        </Stack.Screen>
+
         <Stack.Screen name="PDFGoruntuleme" options={{ title: 'PDF Görüntüleme' }}>
           {(props) => (
             <ProtectedScreen {...props} user={user}>
@@ -289,6 +371,14 @@ export default function App() {
           {(props) => (
             <ProtectedScreen {...props} user={user}>
               <ResimGoruntulemeScreen {...props} user={user} />
+            </ProtectedScreen>
+          )}
+        </Stack.Screen>
+
+        <Stack.Screen name="CezaTutanakSorgula" options={{ title: 'Ceza Tutanığı Sorgula' }}>
+          {(props) => (
+            <ProtectedScreen {...props} user={user}>
+              <CezaTutanakSorgulaScreen {...props} />
             </ProtectedScreen>
           )}
         </Stack.Screen>
