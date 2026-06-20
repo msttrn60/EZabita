@@ -30,6 +30,8 @@ export default function YazilanCezalarScreen({ navigation, user }) {
       let { data: tutanaklar, error } = await supabase
         .from('tutanaklar')
         .select('*')
+        .neq('turu', 'Şikayet')
+        .neq('turu', 'Location')
         .order('eklenme_tarihi', { ascending: false });
 
       if (error) {
