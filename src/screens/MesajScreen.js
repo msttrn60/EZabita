@@ -3,11 +3,6 @@ import {
   SafeAreaView, StyleSheet, Text, View, FlatList, 
   TextInput, TouchableOpacity, KeyboardAvoidingView, 
   Platform, Image, Alert, Modal, Pressable
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { 
-  SafeAreaView, StyleSheet, Text, View, FlatList, 
-  TextInput, TouchableOpacity, KeyboardAvoidingView, 
-  Platform, Image, Alert, Modal, Pressable
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
