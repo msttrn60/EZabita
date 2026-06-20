@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput, View, Pressable, Alert, KeyboardAvoidingView, Platform, Image } from 'react-native';
+import { StyleSheet, Text, TextInput, View, Pressable, Alert, KeyboardAvoidingView, Platform, Image, ImageBackground } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 export default function LoginScreen({ navigation, users, onLogin }) {
@@ -7,7 +7,11 @@ export default function LoginScreen({ navigation, users, onLogin }) {
   const [password, setPassword] = useState('');
 
   const previewUser = useMemo(
-    () => users?.find((user) => user.username.toLowerCase() === username.toLowerCase()),
+    () => {
+      const normalizedInput = username.trim().toLowerCase();
+      if (!normalizedInput || !users) return null;
+      return users.find((user) => user?.username?.toLowerCase() === normalizedInput);
+    },
     [username, users]
   );
 
@@ -22,12 +26,15 @@ export default function LoginScreen({ navigation, users, onLogin }) {
       Alert.alert('Giriş Hatası', 'Kullanıcı adı veya şifre hatalı.');
       return;
     }
-
-    navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
   };
 
   return (
-    <View style={styles.page}>
+    <ImageBackground 
+      source={require('../../kullanıcı_arka_plan.png')} 
+      style={styles.backgroundImage}
+      resizeMode="cover"
+      imageStyle={{ transform: [{ scale: 1.3 }, { translateX: -90 }] }}
+    >
       <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={styles.card}>
           <View style={styles.logoWrapper}>
@@ -81,46 +88,55 @@ export default function LoginScreen({ navigation, users, onLogin }) {
           </Text>
         </View>
       </KeyboardAvoidingView>
-    </View>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
+  backgroundImage: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+  },
   page: {
     flex: 1,
-    backgroundColor: '#eef2f8',
     justifyContent: 'center',
-    padding: 24,
+    alignItems: 'center',
+    padding: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
   },
   card: {
-    backgroundColor: '#fff',
-    borderRadius: 24,
-    padding: 28,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderRadius: 20,
+    padding: 24,
     shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 6,
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
+    maxWidth: 420,
+    width: '100%',
   },
   avatar: {
     alignSelf: 'center',
     marginBottom: 18,
   },
   title: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '700',
     color: '#103d7d',
     textAlign: 'center',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   subtitle: {
     color: '#3d576f',
     textAlign: 'center',
-    marginBottom: 22,
-    lineHeight: 22,
+    marginBottom: 18,
+    lineHeight: 20,
+    fontSize: 13,
   },
   inputGroup: {
-    marginBottom: 14,
+    marginBottom: 12,
   },
   inputLabel: {
     color: '#556977',
@@ -129,12 +145,13 @@ const styles = StyleSheet.create({
   },
   input: {
     backgroundColor: '#f5f8fc',
-    borderRadius: 16,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
     borderWidth: 1,
     borderColor: '#d8e2ed',
     color: '#12233d',
+    fontSize: 14,
   },
   checkboxRow: {
     flexDirection: 'row',
@@ -157,28 +174,28 @@ const styles = StyleSheet.create({
   },
   checkboxLabel: {
     color: '#24364d',
-    fontWeight: '600',
+    fontFamily: 'Roboto-Medium',
   },
   button: {
     backgroundColor: '#103d7d',
-    borderRadius: 18,
-    paddingVertical: 14,
+    borderRadius: 16,
+    paddingVertical: 12,
     alignItems: 'center',
-    marginBottom: 18,
+    marginBottom: 14,
   },
   buttonText: {
     color: '#fff',
-    fontWeight: '700',
+    fontFamily: 'Roboto-Bold',
     fontSize: 16,
   },
   logoWrapper: {
     alignItems: 'center',
-    marginBottom: 18,
+    marginBottom: 14,
   },
   logo: {
-    width: 100,
-    height: 100,
-    borderRadius: 18,
+    width: 80,
+    height: 80,
+    borderRadius: 16,
   },
   helperText: {
     color: '#8695a8',
@@ -188,6 +205,7 @@ const styles = StyleSheet.create({
   note: {
     color: '#6a7d8f',
     textAlign: 'center',
-    lineHeight: 20,
+    lineHeight: 18,
+    fontSize: 12,
   },
 });

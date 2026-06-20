@@ -1,83 +1,285 @@
-import { useState, useEffect } from 'react';
-import { SafeAreaView, StyleSheet, Text, View, Pressable, ScrollView, TextInput, Alert, Platform, Linking, Dimensions, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { SafeAreaView, StyleSheet, Text, View, Pressable, ScrollView, TextInput, Alert, Platform, Linking, Dimensions, ActivityIndicator, TouchableOpacity, KeyboardAvoidingView } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import * as Print from 'expo-print';
+import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import * as Clipboard from 'expo-clipboard';
 import { WebView } from 'react-native-webview';
 
 export default function PDFGoruntulemeScreen({ route, navigation }) {
   const { dosyaUri, baslik, dosyaAdi } = route.params || {};
   const [aramaMetni, setAramaMetni] = useState('');
   const [loading, setLoading] = useState(true);
+  const [formattedUri, setFormattedUri] = useState(null);
+  const [searchIndex, setSearchIndex] = useState(0);
+  const [totalResults, setTotalResults] = useState(0);
+  const [searchStatus, setSearchStatus] = useState(0); // 0: nötr, 1: sonuç var, 2: sonuç yok
   const [error, setError] = useState(null);
-  const [timeout, setTimeout] = useState(false);
-  const [showPdf, setShowPdf] = useState(false);
-
-  // PDF viewer URL'ini optimize et
-  const getPdfViewerUrl = (uri) => {
-    console.log('PDF URI formatı:', uri);
-    
-    if (Platform.OS === 'web') {
-      return uri;
-    }
-    
-    // URI formatını normalize et
-    let normalizedUri = uri;
-    if (!uri.startsWith('http') && !uri.startsWith('file://') && !uri.startsWith('content://')) {
-      normalizedUri = `file://${uri}`;
-    }
-    
-    console.log('Normalized URI:', normalizedUri);
-    
-    // PDF.js - daha güvenilir alternatif
-    return `https://mozilla.github.io/pdf.js/web/viewer.html?file=${encodeURIComponent(normalizedUri)}`;
-  };
+  const [isImage, setIsImage] = useState(false);
+  const [vurgulaHepsi, setVurgulaHepsi] = useState(false);
+  const [isLocalNetwork, setIsLocalNetwork] = useState(false);
+  const webViewRef = useRef(null);
+  const searchTimeoutRef = useRef(null);
 
   useEffect(() => {
-    console.log('PDF Görüntüleme - dosyaUri:', dosyaUri);
-    console.log('PDF Görüntüleme - baslik:', baslik);
-    console.log('PDF Görüntüleme - dosyaAdi:', dosyaAdi);
-    
     navigation.setOptions({
       title: baslik || 'PDF Görüntüleme',
     });
-
-    // 5 saniye sonra timeout
-    const timer = setTimeout(() => {
-      if (loading) {
-        console.log('PDF yükleme timeout');
-        setTimeout(true);
-        setLoading(false);
-        setError('PDF yüklenemedi. İndirme butonunu deneyin.');
-      }
-    }, 5000);
-
-    return () => clearTimeout(timer);
-  }, [navigation, baslik, dosyaUri, loading]);
-
-  const handlePdfIndir = () => {
-    console.log('PDF indirme URI:', dosyaUri);
-    console.log('URI formatı:', typeof dosyaUri);
     
-    if (dosyaUri) {
-      // Base64 formatı kontrolü
-      if (dosyaUri.startsWith('data:')) {
-        console.log('Base64 formatı - indirilecek');
-        // Base64'i indirilebilir hale getir
-        const link = document.createElement('a');
-        link.href = dosyaUri;
-        link.download = dosyaAdi || 'document.pdf';
-        link.click();
-      } else if (dosyaUri.startsWith('file://')) {
-        console.log('Local dosya URI');
-        Linking.openURL(dosyaUri);
-      } else if (dosyaUri.startsWith('http')) {
-        console.log('HTTP URI');
-        Linking.openURL(dosyaUri);
-      } else {
-        console.log('Diğer URI formatı, file:// ekleniyor');
-        Linking.openURL(`file://${dosyaUri}`);
+    const prepareUri = async () => {
+      if (!dosyaUri) return;
+
+      try {
+        let finalUri = dosyaUri;
+
+        // Dosya uzantısını kontrol ederek resim olup olmadığını belirle
+        const ext = finalUri.split('.').pop().toLowerCase();
+        const imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'];
+        setIsImage(imageExtensions.includes(ext));
+
+        // 1. Eğer veri Base64 ise (Eski kayıtlardan kalma)
+        if (dosyaUri.startsWith('data:')) {
+          const base64Content = dosyaUri.split(';base64,').pop();
+          const tmpUri = `${FileSystem.cacheDirectory}temp_view.pdf`;
+          await FileSystem.writeAsStringAsync(tmpUri, base64Content, {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+          finalUri = tmpUri;
+        }
+
+        // 2. iOS için file:// protokolü kontrolü
+        if (Platform.OS === 'ios' && !finalUri.startsWith('file://') && !finalUri.startsWith('http')) {
+          finalUri = `file://${finalUri}`;
+        }
+        // Yerel ağ kontrolü (192.168..., 10..., 100... veya localhost)
+        const isLocal = finalUri.includes('192.168.') || finalUri.includes('10.') || finalUri.includes('100.') || finalUri.includes('localhost');
+        setIsLocalNetwork(isLocal);
+
+        // Android WebView PDF render edemez, Google Docs Viewer kullanıyoruz.
+        // ANCAK: Yerel ağ adreslerini Google Viewer göremez, bu yüzden onları bypass ediyoruz.
+        if (Platform.OS === 'android' && !imageExtensions.includes(ext) && finalUri.startsWith('http') && !isLocal) {
+          finalUri = `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(finalUri)}`;
+        }
+
+        setFormattedUri(finalUri);
+
+        // Android ve yerel ağdaki PDF'ler için WebView render edilmeyeceği için 
+        // yükleme animasyonunu burada manuel olarak kapatıyoruz.
+        if (Platform.OS === 'android' && isLocal && !imageExtensions.includes(ext)) {
+          setLoading(false);
+        }
+      } catch (err) {
+        console.error('URI Hazırlama Hatası:', err);
+        setError('Dosya hazırlanırken bir hata oluştu.');
       }
-    } else {
-      Alert.alert('Hata', 'PDF URI bulunamadı');
+    };
+
+    prepareUri();
+  }, [navigation, baslik, dosyaUri]);
+
+  const highlightAllJS = (text) => {
+    const escapedText = JSON.stringify(text);
+    return `
+      (function() {
+        // 1. Mevcut vurguları hızlıca temizle
+        var ms = document.querySelectorAll(".ez-hl");
+        for (var i = 0; i < ms.length; i++) {
+          var m = ms[i];
+          var p = m.parentNode;
+          if(p) {
+            p.replaceChild(document.createTextNode(m.textContent), m);
+            p.normalize();
+          }
+        }
+
+        var txt = ${escapedText};
+        if (!txt || txt.length < 2) return;
+
+        if (!document.getElementById('ez-style')) {
+          var s = document.createElement('style');
+          s.id = 'ez-style';
+          s.textContent = '.ez-hl { background-color: yellow !important; color: black !important; padding: 2px 0; border-radius: 2px; }';
+          document.head.appendChild(s);
+        }
+
+        // 2. TreeWalker ile optimize edilmiş metin tarama
+        var regex = new RegExp('(' + txt.replace(/[-[\\\]{}()*+?.,\\\\^$|#\\s]/g, '\\\\$&') + ')', 'gi');
+        var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
+        var nodes = [];
+        while(walker.nextNode()) {
+          var node = walker.currentNode;
+          if (node.parentNode && !/(script|style|iframe|canvas)/i.test(node.parentNode.tagName) && !node.parentNode.classList.contains('ez-hl')) {
+            if (regex.test(node.nodeValue)) nodes.push(node);
+          }
+        }
+
+        // 3. DocumentFragment ile toplu DOM güncellemesi
+        nodes.forEach(function(node) {
+          var parent = node.parentNode;
+          if (!parent) return;
+          var fragment = document.createDocumentFragment();
+          var parts = node.nodeValue.split(regex);
+          for (var j = 0; j < parts.length; j++) {
+            if (j % 2 === 1) {
+              var span = document.createElement('span');
+              span.className = 'ez-hl';
+              span.textContent = parts[j];
+              fragment.appendChild(span);
+            } else if (parts[j]) {
+              fragment.appendChild(document.createTextNode(parts[j]));
+            }
+          }
+          parent.replaceChild(fragment, node);
+        });
+      })();
+      true;
+    `;
+  };
+
+  const handleArama = (backwards = false) => {
+    const textToSearch = aramaMetni.trim();
+    if (!textToSearch) {
+      setSearchStatus(0); setTotalResults(0); setSearchIndex(0);
+      return;
+    }
+
+    if (Platform.OS === 'android' && !isImage) {
+      Alert.alert('Bilgi', 'Android PDF görünümünde doğrudan arama yapılamaz. Lütfen sağ alttaki "Sistemde Aç" butonunu kullanın.');
+      return;
+    }
+
+    const js = `
+      (function() {
+        var txt = ${JSON.stringify(textToSearch)};
+        // Vurgulamayı yap
+        ${highlightAllJS(textToSearch)}
+        
+        var results = document.querySelectorAll(".ez-hl");
+        var total = results.length;
+        var found = total > 0;
+
+        if (found) {
+          var found = window.find(txt, false, ${backwards}, true);
+          if (found) {
+            try {
+              var sel = window.getSelection();
+              if (sel.rangeCount > 0) {
+                var range = sel.getRangeAt(0);
+                var container = range.startContainer;
+                var element = container.nodeType === 1 ? container : container.parentElement;
+                if (element && typeof element.scrollIntoView === 'function') {
+                  // Aktif olanı işaretle
+                  results.forEach(r => r.classList.remove("ez-hl-active"));
+                  var currentEl = sel.anchorNode.parentElement;
+                  if(currentEl && currentEl.classList.contains("ez-hl")) {
+                    currentEl.classList.add("ez-hl-active");
+                  }
+                  element.scrollIntoView({behavior: "smooth", block: "center"});
+                }
+              }
+            } catch(e) {}
+          }
+        }
+        
+        window.ReactNativeWebView.postMessage(JSON.stringify({
+          type: 'SEARCH_RESULT', 
+          found: found, 
+          total: total,
+          isBackwards: ${backwards}
+        }));
+      })();
+      true;`;
+    webViewRef.current?.injectJavaScript(js);
+  };
+
+  const handlePdfIndir = async () => {
+    try {
+      setLoading(true);
+      if (!dosyaUri) throw new Error('Dosya yolu bulunamadı.');
+
+      let fileUri = dosyaUri;
+      
+      // Dosya ismini temizle (Boşlukları ve özel karakterleri temizler)
+      const safeFileName = (dosyaAdi || 'belge.pdf').replace(/\s+/g, '_').replace(/[^a-zA-Z0-9._-]/g, '') || 'belge.pdf';
+
+      if (dosyaUri.startsWith('data:')) {
+        const base64Content = dosyaUri.split(';base64,').pop();
+        const tmpUri = `${FileSystem.cacheDirectory}${safeFileName.endsWith('.pdf') ? safeFileName : safeFileName + '.pdf'}`;
+        await FileSystem.writeAsStringAsync(tmpUri, base64Content, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        fileUri = tmpUri;
+      } else if (dosyaUri.startsWith('http')) {
+        // Uzaktan gelen dosyayı önce yerel önbelleğe indir (Hata payını azaltır)
+        const downloadResult = await FileSystem.downloadAsync(
+          dosyaUri,
+          FileSystem.cacheDirectory + safeFileName
+        );
+        fileUri = downloadResult.uri;
+      }
+
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(fileUri);
+      } else {
+        Linking.openURL(fileUri);
+      }
+    } catch (err) {
+      console.error('İndirme hatası:', err);
+      Alert.alert('Hata', 'Dosya indirilirken bir sorun oluştu.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePdfYazdir = async () => {
+    try {
+      // Android'de arama yapmak için dosyayı harici tarayıcıda veya sistem PDF okuyucusunda açmak gerekir
+      if (Platform.OS === 'android' && dosyaUri.startsWith('http')) {
+        const supported = await Linking.canOpenURL(dosyaUri);
+        if (supported) {
+          await Linking.openURL(dosyaUri);
+        } else {
+          handlePdfIndir(); // Paylaşma arayüzünü açar
+        }
+      } else {
+        // iOS'ta Print.printAsync harika bir "Arama" ve "İşaretleme" içeren önizleme açar
+        await Print.printAsync({ uri: dosyaUri, isLandscape: false });
+      }
+    } catch (printError) {
+      console.error('Yazdırma hatası:', printError);
+      Alert.alert('Hata', 'Yazdırma ekranı açılamadı.');
+    }
+  };
+
+  const handleKopyala = async (text) => {
+    if (!text) return;
+    await Clipboard.setStringAsync(text);
+    Alert.alert('Bilgi', 'Hata mesajı panoya kopyalandı.');
+  };
+
+  const onMessage = (event) => {
+    try {
+      const data = JSON.parse(event.nativeEvent.data);
+      if (data.type === 'SEARCH_RESULT') {
+        const isFound = data.found;
+        const total = data.total;
+        
+        setSearchStatus(isFound ? 1 : 2);
+        setTotalResults(total);
+
+        if (isFound && total > 0) {
+          // İndeks takibi
+          setSearchIndex(prev => {
+            if (data.isBackwards) {
+              return prev <= 1 ? total : prev - 1;
+            }
+            return prev >= total ? 1 : prev + 1;
+          });
+        }
+      }
+    } catch (err) {
+      console.warn('WebView Message Error:', err);
     }
   };
 
@@ -97,7 +299,7 @@ export default function PDFGoruntulemeScreen({ route, navigation }) {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.container}>
       <View style={styles.header}>
         <View style={styles.bilgiContainer}>
           <Text style={styles.baslik}>{baslik}</Text>
@@ -109,72 +311,174 @@ export default function PDFGoruntulemeScreen({ route, navigation }) {
         </View>
       </View>
 
-      <View style={styles.pdfContainer}>
-        <View style={styles.pdfInfoContainer}>
-          <MaterialCommunityIcons name="file-pdf-box" size={64} color="#dc2626" />
-          <Text style={styles.pdfTitle}>{baslik}</Text>
-          <Text style={styles.pdfFileName}>{dosyaAdi}</Text>
-          
-          <View style={styles.infoBox}>
-            <Text style={styles.infoText}>
-              📄 PDF dosyası başarıyla yüklendi
-            </Text>
-            <Text style={styles.infoText}>
-              💾 Dosyayı indirmek veya yeni sekmede açmak için aşağıdaki butonları kullanın
-            </Text>
-          </View>
-          
-          <View style={styles.buttonContainer}>
-            <Pressable style={styles.downloadButton} onPress={handlePdfIndir}>
-              <MaterialCommunityIcons name="download" size={24} color="#fff" />
-              <Text style={styles.downloadButtonText}>PDF'i İndir</Text>
-            </Pressable>
-            
-            <Pressable style={styles.openButton} onPress={() => {
-              console.log('PDF URI:', dosyaUri);
-              if (dosyaUri) {
-                if (dosyaUri.startsWith('data:')) {
-                  console.log('Base64 formatı - blob URL oluşturuluyor');
-                  try {
-                    // Base64'i blob'a çevir
-                    const base64Data = dosyaUri.split(',')[1];
-                    const byteCharacters = atob(base64Data);
-                    const byteNumbers = new Array(byteCharacters.length);
-                    for (let i = 0; i < byteCharacters.length; i++) {
-                      byteNumbers[i] = byteCharacters.charCodeAt(i);
-                    }
-                    const byteArray = new Uint8Array(byteNumbers);
-                    const blob = new Blob([byteArray], { type: 'application/pdf' });
-                    
-                    // Blob URL oluştur ve yeni sekmede aç
-                    const blobUrl = URL.createObjectURL(blob);
-                    window.open(blobUrl, '_blank');
-                    
-                    // Temizlik
-                    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-                  } catch (error) {
-                    console.error('Blob URL oluşturma hatası:', error);
-                    // Fallback: Base64'i doğrudan aç
-                    window.open(dosyaUri, '_blank');
-                  }
-                } else {
-                  console.log('Diğer format - yeni sekmede açılıyor');
-                  window.open(dosyaUri, '_blank');
-                }
+      <View style={styles.aramaContainer}>
+        <MaterialCommunityIcons name="magnify" size={20} color="#94a3b8" style={styles.aramaIcon} />
+        <TextInput
+          style={styles.aramaInput}
+          placeholder="Belge içerisinde ara..."
+          value={aramaMetni}
+          onChangeText={(text) => {
+            setAramaMetni(text);
+            if (!text) {
+              setSearchStatus(0);
+              setTotalResults(0);
+              setSearchIndex(0);
+              const clearJs = 'window.getSelection().removeAllRanges(); var ms=document.querySelectorAll(".ez-hl"); ms.forEach(m=>m.parentNode.replaceChild(document.createTextNode(m.innerText),m)); true;';
+              webViewRef.current?.injectJavaScript(clearJs);
+            }
+
+            // Debounce: Yazma bittikten 400ms sonra aramayı başlat
+            if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+            searchTimeoutRef.current = setTimeout(() => {
+              if (vurgulaHepsi && text.length >= 2) {
+                webViewRef.current?.injectJavaScript(highlightAllJS(text));
               }
-            }}>
-              <MaterialCommunityIcons name="eye" size={24} color="#fff" />
-              <Text style={styles.openButtonText}>Görüntüle</Text>
-            </Pressable>
+            }, 400);
+          }}
+          placeholderTextColor="#94a3b8"
+          onSubmitEditing={() => {
+            setSearchIndex(0); // Yeni aramada indeksi sıfırla
+            handleArama(false);
+          }}
+          returnKeyType="search"
+        />
+        {aramaMetni.length >= 2 && Platform.OS === 'ios' && (
+          <TouchableOpacity 
+            onPress={() => {
+              const next = !vurgulaHepsi;
+              setVurgulaHepsi(next);
+              if (next) {
+                webViewRef.current?.injectJavaScript(highlightAllJS(aramaMetni));
+              } else {
+                const clearJs = 'var ms=document.querySelectorAll(".ez-hl"); ms.forEach(m=>m.parentNode.replaceChild(document.createTextNode(m.innerText),m)); true;';
+                webViewRef.current?.injectJavaScript(clearJs);
+              }
+            }} 
+            style={[styles.vurgulaButton, vurgulaHepsi && styles.vurgulaButtonActive]}
+          >
+            <MaterialCommunityIcons name="format-color-highlight" size={20} color={vurgulaHepsi ? "#fff" : "#103d7d"} />
+          </TouchableOpacity>
+        )}
+        {searchStatus !== 0 && (
+          <View style={[styles.searchCountBadge, { backgroundColor: searchStatus === 1 ? '#d1fae5' : '#fee2e2' }]}>
+            <Text style={[styles.searchCountLabel, { color: searchStatus === 1 ? '#059669' : '#dc2626' }]}>
+              {searchStatus === 1 ? `${searchIndex}/${totalResults}` : 'Yok'}
+            </Text>
           </View>
-          
-          <Text style={styles.pdfNote}>
-            Not: "Görüntüle" butonu PDF'i tarayıcınızda yeni sekmede açar.
-            "PDF'i İndir" butonu dosyayı bilgisayarınıza indirir.
-          </Text>
-        </View>
+        )}
+        {aramaMetni.length > 0 && Platform.OS === 'ios' && (
+          <View style={styles.searchNav}>
+            <TouchableOpacity onPress={() => handleArama(true)} style={styles.navButton}>
+              <MaterialCommunityIcons name="chevron-up" size={28} color="#103d7d" />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleArama(false)} style={styles.navButton}>
+              <MaterialCommunityIcons name="chevron-down" size={28} color="#103d7d" />
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
-    </SafeAreaView>
+
+      <View style={[styles.pdfContainer, (Platform.OS === 'ios' || isImage) && { alignItems: 'stretch' }]}>
+        {loading && (
+          <View style={styles.loadingContainer}>
+            <View style={styles.loadingBox}>
+              <ActivityIndicator size="large" color="#103d7d" />
+              <Text style={styles.loadingText}>Belge Hazırlanıyor...</Text>
+            </View>
+          </View>
+        )}
+
+        {error && (
+          <View style={styles.errorContainer}>
+            <MaterialCommunityIcons name="file-alert" size={48} color="#ef4444" />
+            <Text style={styles.errorText}>PDF Yüklenemedi</Text>
+            <Text style={styles.errorSubText}>{error}</Text>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity style={styles.retryButton} onPress={() => { setError(null); setLoading(true); }}>
+                <Text style={styles.retryButtonText}>Tekrar Dene</Text>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={[styles.retryButton, { backgroundColor: '#64748b', flexDirection: 'row', alignItems: 'center' }]} 
+                onPress={() => handleKopyala(error)}
+              >
+                <MaterialCommunityIcons name="content-copy" size={18} color="#fff" />
+                <Text style={[styles.retryButtonText, { marginLeft: 5 }]}>Hatayı Kopyala</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {/* Android ve Yerel Ağ Durumu İçin Bilgilendirme Kartı */}
+        {Platform.OS === 'android' && isLocalNetwork && !isImage && !error && (
+          <View style={styles.pdfInfoContainer}>
+             <View style={styles.androidInfoCard}>
+                <MaterialCommunityIcons name="lan-connect" size={64} color="#103d7d" />
+                <Text style={styles.pdfTitle}>Yerel Ağ Belgesi</Text>
+                <Text style={styles.infoSubText}>
+                  Belge yerel sunucuda kayıtlı olduğu için bu ekranda doğrudan önizlenemiyor.
+                </Text>
+                
+                <View style={styles.infoBox}>
+                  <Text style={styles.infoText}>
+                    Aşağıdaki butona basarak belgeyi tabletinizin PDF okuyucusu ile görüntüleyebilir ve içinde arama yapabilirsiniz.
+                  </Text>
+                </View>
+
+                <TouchableOpacity 
+                  style={styles.bigDownloadButton} 
+                  onPress={handlePdfYazdir}
+                >
+                  <MaterialCommunityIcons name="open-in-new" size={24} color="#fff" />
+                  <Text style={styles.bigDownloadButtonText}>SİSTEMDE AÇ / ARA</Text>
+                </TouchableOpacity>
+             </View>
+          </View>
+        )}
+
+        {!error && formattedUri && !(Platform.OS === 'android' && isLocalNetwork && !isImage) ? (
+          <WebView
+            source={{ uri: formattedUri }}
+            ref={webViewRef}
+            style={styles.webView}
+            onLoad={() => setLoading(false)}
+            onMessage={onMessage}
+            originWhitelist={['file://*', 'http://*', 'https://*', 'data:*']}
+            allowFileAccess={true}
+            allowFileAccessFromFileURLs={true}
+            allowUniversalAccessFromFileURLs={true}
+            domStorageEnabled={true}
+            scalesPageToFit={true}
+            allowingReadAccessToURL={FileSystem.cacheDirectory}
+            startInLoadingState={true}
+            androidLayerType="hardware"
+            textZoom={100}
+            onError={(syntheticEvent) => {
+              const { nativeEvent } = syntheticEvent;
+              console.warn('WebView error: ', nativeEvent);
+              setError(nativeEvent.description || 'Dosya formatı veya yolu hatalı.');
+              setLoading(false);
+            }}
+            onHttpError={(syntheticEvent) => {
+              const { nativeEvent } = syntheticEvent;
+              console.warn('WebView HTTP error: ', nativeEvent);
+              setError(`Sunucu Hatası: ${nativeEvent.statusCode}`);
+              setLoading(false);
+            }}
+          />
+        ) : null}
+      </View>
+
+      <View style={styles.actionFooter}>
+        <Pressable style={styles.footerButton} onPress={handlePdfIndir}>
+          <MaterialCommunityIcons name="download" size={20} color="#103d7d" />
+          <Text style={styles.footerButtonText}>Dosyayı Gönder</Text>
+        </Pressable>
+        <Pressable style={styles.footerButton} onPress={handlePdfYazdir}>
+          <MaterialCommunityIcons name="printer" size={20} color="#103d7d" />
+          <Text style={styles.footerButtonText}>Yazdır</Text>
+        </Pressable>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -230,18 +534,95 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 16,
     color: '#12233d',
+    paddingVertical: 8,
+  },
+  searchNav: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderLeftWidth: 1,
+    borderLeftColor: '#e2e8f0',
+    paddingLeft: 8,
+  },
+  vurgulaButton: {
+    padding: 6,
+    borderRadius: 8,
+    backgroundColor: '#f1f5f9',
+    marginLeft: 6,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  vurgulaButtonActive: {
+    backgroundColor: '#103d7d',
+    borderColor: '#103d7d',
+  },
+  navButton: {
+    padding: 2,
+  },
+  searchCountBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    marginLeft: 8,
+  },
+  searchCountLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  aramaButon: {
+    padding: 4,
+    marginLeft: 8,
   },
   pdfContainer: {
     flex: 1,
     margin: 16,
     borderRadius: 12,
     backgroundColor: '#fff',
-    justifyContent: 'center',
-    alignItems: 'center',
+    position: 'relative',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#d8e2ed',
   },
   pdfInfoContainer: {
+    flexGrow: 1,
     alignItems: 'center',
-    padding: 32,
+    justifyContent: 'center',
+    padding: 24,
+  },
+  androidInfoCard: {
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    width: '100%',
+  },
+  infoSubText: {
+    fontSize: 13,
+    color: '#64748b',
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  bigDownloadButton: {
+    backgroundColor: '#103d7d',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 16,
+    borderRadius: 12,
+    marginTop: 24,
+    width: '100%',
+    shadowColor: '#103d7d',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 4.65,
+    elevation: 8,
+  },
+  bigDownloadButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '700',
+    marginLeft: 12,
   },
   pdfTitle: {
     fontSize: 20,
@@ -295,6 +676,15 @@ const styles = StyleSheet.create({
     marginTop: 24,
     width: '100%',
     gap: 12,
+  },
+  printButton: {
+    backgroundColor: '#2e7d32',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 8,
   },
   downloadButton: {
     backgroundColor: '#103d7d',
@@ -353,10 +743,43 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginLeft: 6,
   },
-  webView: {
+  pdf: {
     flex: 1,
-    width: Dimensions.get('window').width - 40,
-    height: Dimensions.get('window').height - 200,
+    width: Dimensions.get('window').width - 32,
+    height: '100%',
+    backgroundColor: '#fff',
+  },
+  pageIndicator: {
+    position: 'absolute',
+    bottom: 20,
+    right: 20,
+    backgroundColor: 'rgba(16, 61, 125, 0.8)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  pageIndicatorText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  actionFooter: {
+    flexDirection: 'row',
+    backgroundColor: '#fff',
+    padding: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+    justifyContent: 'space-around',
+  },
+  footerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 8,
+  },
+  footerButtonText: {
+    marginLeft: 8,
+    color: '#103d7d',
+    fontWeight: '600',
   },
   loadingContainer: {
     position: 'absolute',
@@ -366,13 +789,24 @@ const styles = StyleSheet.create({
     bottom: 0,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: 'rgba(238, 242, 248, 0.7)', // Sayfa rengiyle uyumlu şeffaf arka plan
+    zIndex: 20,
+  },
+  loadingBox: {
     backgroundColor: '#fff',
-    zIndex: 1,
+    padding: 24,
+    borderRadius: 16,
+    alignItems: 'center',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
   },
   loadingText: {
-    marginTop: 12,
-    fontSize: 16,
-    color: '#64748b',
+    marginTop: 16,
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#103d7d',
   },
   floatingButton: {
     position: 'absolute',

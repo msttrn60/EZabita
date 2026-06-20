@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react';
-import { SafeAreaView, StyleSheet, Text, View, Pressable, Image, Alert, ScrollView, ActivityIndicator, TextInput } from 'react-native';
+import { SafeAreaView, StyleSheet, Text, View, Pressable, Image, Alert, ScrollView, ActivityIndicator, TextInput, Dimensions } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 
 export default function ResimGoruntulemeScreen({ route, navigation }) {
-  const { imageUrl, baslik, dosyaAdi, isTextDocument } = route.params || {};
+  // dosyaUri parametresini de imageUrl olarak kabul et (robustness)
+  const { imageUrl, dosyaUri, baslik, dosyaAdi, isTextDocument } = route.params || {};
+  const finalImageUrl = imageUrl || dosyaUri;
   const [zoom, setZoom] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -11,7 +14,7 @@ export default function ResimGoruntulemeScreen({ route, navigation }) {
   const [searchText, setSearchText] = useState('');
 
   useEffect(() => {
-    console.log('Resim Görüntüleme - imageUrl:', imageUrl);
+    console.log('Resim Görüntüleme - imageUrl:', finalImageUrl);
     console.log('Resim Görüntüleme - baslik:', baslik);
     console.log('Metin belgesi mi:', isTextDocument);
     
@@ -22,19 +25,33 @@ export default function ResimGoruntulemeScreen({ route, navigation }) {
     }
 
     // Metin belgesi ise Base64'ten metne çevir
-    if (isTextDocument && imageUrl) {
+    if (isTextDocument && finalImageUrl) {
       loadTextContent();
     }
-  }, [imageUrl, baslik, navigation, isTextDocument]);
+  }, [finalImageUrl, baslik, navigation, isTextDocument]);
 
   const loadTextContent = async () => {
     try {
       setLoading(true);
       console.log('Metin içeriği yükleniyor...');
       
-      if (imageUrl && imageUrl.startsWith('data:')) {
+      if (!finalImageUrl) throw new Error('Geçersiz dosya yolu.');
+
+      let base64Data = '';
+
+      if (finalImageUrl.startsWith('http') || finalImageUrl.startsWith('https')) {
+        // Uzaktan gelen metin dosyasını oku
+        const response = await fetch(finalImageUrl);
+        const text = await response.text();
+        setTextContent(text);
+        setLoading(false);
+        return;
+      } else if (finalImageUrl.startsWith('data:')) {
         // Base64'ten metne çevir (UTF-8 desteği ile)
-        const base64Data = imageUrl.split(',')[1];
+        base64Data = finalImageUrl.split(',')[1];
+      }
+
+      if (base64Data) {
         let decodedText;
         
         try {
@@ -71,18 +88,26 @@ export default function ResimGoruntulemeScreen({ route, navigation }) {
     }
   };
 
+  const handleKopyala = async (text) => {
+    if (!text) return;
+    await Clipboard.setStringAsync(text);
+    Alert.alert('Bilgi', 'Hata mesajı panoya kopyalandı.');
+  };
+
   const highlightText = (text, search) => {
-    if (!search) return text;
+    if (!search || !text) return <Text>{text}</Text>;
     
-    const parts = text.split(new RegExp(`(${search})`, 'gi'));
+    const regex = new RegExp(`(${search.replace(/[-[\\\]{}()*+?.,\\\\^$|#\\s]/g, '\\\\$&')})`, 'gi');
+    const parts = text.split(regex);
+    
     return parts.map((part, index) => 
       part.toLowerCase() === search.toLowerCase() ? 
-        <Text key={index} style={styles.highlighted}>{part}</Text> : 
+        <Text key={index} style={styles.highlightedActive}>{part}</Text> : 
         part
     );
   };
 
-  if (!imageUrl) {
+  if (!finalImageUrl) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.errorContainer}>
@@ -136,9 +161,18 @@ export default function ResimGoruntulemeScreen({ route, navigation }) {
               <MaterialCommunityIcons name="file-alert" size={48} color="#ef4444" />
               <Text style={styles.errorText}>Metin yüklenemedi</Text>
               <Text style={styles.errorSubText}>{error}</Text>
-              <Pressable style={styles.retryButton} onPress={loadTextContent}>
-                <Text style={styles.retryButtonText}>Tekrar Dene</Text>
-              </Pressable>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Pressable style={styles.retryButton} onPress={loadTextContent}>
+                  <Text style={styles.retryButtonText}>Tekrar Dene</Text>
+                </Pressable>
+                <Pressable 
+                  style={[styles.retryButton, { backgroundColor: '#64748b', flexDirection: 'row', alignItems: 'center' }]} 
+                  onPress={() => handleKopyala(error)}
+                >
+                  <MaterialCommunityIcons name="content-copy" size={18} color="#fff" />
+                  <Text style={[styles.retryButtonText, { marginLeft: 5 }]}>Kopyala</Text>
+                </Pressable>
+              </View>
             </View>
           )}
 
@@ -194,12 +228,21 @@ export default function ResimGoruntulemeScreen({ route, navigation }) {
                 <MaterialCommunityIcons name="file-alert" size={48} color="#ef4444" />
                 <Text style={styles.errorText}>Resim yüklenemedi</Text>
                 <Text style={styles.errorSubText}>{error}</Text>
-                <Pressable style={styles.retryButton} onPress={() => {
-                  setError(null);
-                  setLoading(true);
-                }}>
-                  <Text style={styles.retryButtonText}>Tekrar Dene</Text>
-                </Pressable>
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <Pressable style={styles.retryButton} onPress={() => {
+                    setError(null);
+                    setLoading(true);
+                  }}>
+                    <Text style={styles.retryButtonText}>Tekrar Dene</Text>
+                  </Pressable>
+                  <Pressable 
+                    style={[styles.retryButton, { backgroundColor: '#64748b', flexDirection: 'row', alignItems: 'center' }]} 
+                    onPress={() => handleKopyala(error)}
+                  >
+                    <MaterialCommunityIcons name="content-copy" size={18} color="#fff" />
+                    <Text style={[styles.retryButtonText, { marginLeft: 5 }]}>Kopyala</Text>
+                  </Pressable>
+                </View>
               </View>
             )}
 
@@ -211,7 +254,7 @@ export default function ResimGoruntulemeScreen({ route, navigation }) {
               showsVerticalScrollIndicator={false}
             >
               <Image 
-                source={{ uri: imageUrl }}
+                source={{ uri: finalImageUrl }}
                 style={[styles.image, { transform: [{ scale: zoom }] }]}
                 resizeMode="contain"
                 onLoad={() => {
@@ -221,7 +264,7 @@ export default function ResimGoruntulemeScreen({ route, navigation }) {
                 }}
                 onError={(error) => {
                   console.error('Resim yükleme hatası:', error);
-                  console.error('URI formatı:', imageUrl);
+                  console.error('URI formatı:', finalImageUrl);
                   setError('Resim yüklenemedi. Dosya erişilemiyor.');
                   setLoading(false);
                 }}
@@ -299,10 +342,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
+    minHeight: Dimensions.get('window').height - 200,
   },
   image: {
-    width: '100%',
-    height: 300,
+    width: Dimensions.get('window').width - 20,
+    height: Dimensions.get('window').height * 0.75,
   },
   loadingContainer: {
     position: 'absolute',
@@ -405,6 +449,10 @@ const styles = StyleSheet.create({
   highlighted: {
     backgroundColor: '#fef3c7',
     color: '#92400e',
-    fontWeight: '600',
+  },
+  highlightedActive: {
+    backgroundColor: '#f59e0b',
+    color: '#fff',
+    fontWeight: 'bold',
   },
 });

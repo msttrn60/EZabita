@@ -1,388 +1,462 @@
-import { useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, Image, Alert } from 'react-native';
+import 'react-native-url-polyfill/auto';
+import { useFonts, Roboto_400Regular, Roboto_500Medium, Roboto_700Bold } from '@expo-google-fonts/roboto';
+import * as SplashScreen from 'expo-splash-screen';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { View, Alert, AppState } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// Supabase Yapılandırması
+import { supabase } from './src/config/supabase';
+import AsyncStorage from '@react-native-async-storage/async-storage'; // Oturum için hala kullanılabilir
+import * as Location from 'expo-location';
+
+// Ekran Importları
 import LoginScreen from './src/screens/LoginScreen';
 import HomeScreen from './src/screens/HomeScreen';
-import AdminHomeScreen from './src/screens/AdminHomeScreen';
-import UserManagementScreen from './src/screens/UserManagementScreen';
-import CezaTutanaklariScreen from './src/screens/CezaTutanaklariScreen';
 import YonetmelikScreen from './src/screens/YonetmelikScreen';
-import MesajScreen from './src/screens/MesajScreen';
-import TakipScreen from './src/screens/TakipScreen';
-import SikayetScreen from './src/screens/SikayetScreen';
-import TebligScreen from './src/screens/TebligScreen';
 import YonetmelikEkleScreen from './src/screens/YonetmelikEkleScreen';
-import PDFGoruntulemeScreen from './src/screens/PDFGoruntulemeScreen';
-import ResimGoruntulemeScreen from './src/screens/ResimGoruntulemeScreen';
-import IdariYaptirimKararTutanagiScreen from './src/screens/IdariYaptirimKararTutanagiScreen';
+import UserProfileScreen from './src/screens/UserProfileScreen';
+import MesajScreen from './src/screens/MesajScreen';
+import YazilanCezalarScreen from './src/screens/YazilanCezalarScreen';
+import CezaTutanakSorgulaScreen from './src/screens/CezaTutanakSorgulaScreen';
 import TespitTutanagiScreen from './src/screens/TespitTutanagiScreen';
-import IhtarnameScreen from './src/screens/IhtarnameScreen';
-import MuhurlemeTutanagiScreen from './src/screens/MuhurlemeTutanagiScreen';
-import MuhurFekkiTutanagiScreen from './src/screens/MuhurFekkiTutanagiScreen';
-import MuhurAcmaTutanagiScreen from './src/screens/MuhurAcmaTutanagiScreen';
-import ElTutanagiScreen from './src/screens/ElTutanagiScreen';
+import CezaIslemleriScreen from './src/screens/CezaIslemleriScreen';
 import BelediyeUcretTarifesiScreen from './src/screens/BelediyeUcretTarifesiScreen';
 import ExcelVeriGirisiScreen from './src/screens/ExcelVeriGirisiScreen';
-import CezaTutanakSorgulaScreen from './src/screens/CezaTutanakSorgulaScreen';
+import PDFGoruntulemeScreen from './src/screens/PDFGoruntulemeScreen';
+import IdariYaptirimKararTutanagiScreen from './src/screens/IdariYaptirimKararTutanagiScreen';
+import BelediyeUcretTarifesiYazdirScreen from './src/screens/BelediyeUcretTarifesiYazdirScreen';
+import UserManagementScreen from './src/screens/UserManagementScreen';
+import TakipScreen from './src/screens/TakipScreen';
+import SikayetScreen from './src/screens/SikayetScreen';
+import SikayetOlusturScreen from './src/screens/SikayetOlusturScreen';
+import SikayetDetayScreen from './src/screens/SikayetDetayScreen';
+import IhtarnameScreen from './src/screens/IhtarnameScreen';
+import TebligScreen from './src/screens/TebligScreen';
+import ResimGoruntulemeScreen from './src/screens/ResimGoruntulemeScreen';
+import MessagePermissionScreen from './src/screens/MessagePermissionScreen';
+import SikayetHaritaScreen from './src/screens/SikayetHaritaScreen';
+import CanliTakipScreen from './src/screens/CanliTakipScreen';
+import { useOrientation } from './src/utils/responsive';
+// Diğer ekran importları buraya eklenecek
 
-const Stack = createNativeStackNavigator();
-const STORAGE_KEY = '@ezabita_users';
+// Otomatik çıkış süresi (milisaniye cinsinden). Örn: 15 dakika
+const INACTIVITY_LIMIT = 1000 * 60 * 15;
 
-const defaultUsers = [
-  { username: 'mesut', password: '1234', admin: true, firstName: 'Mesut', lastName: 'Torun', rank: 'Yönetici', sicil: '0001' },
-  { username: 'asel', password: '1234', admin: false, firstName: 'Asel', lastName: 'Yılmaz', rank: 'Personel', sicil: '0002' },
+// Splash screen'in varlıklar yüklenene kadar otomatik gizlenmesini engelle.
+SplashScreen.preventAutoHideAsync();
+
+// Sabit kullanıcı listesini bileşen dışına taşıyoruz
+const mockUsers = [
+  { id: 'mock-admin-id', username: 'admin', password: 'password', firstName: 'Admin', lastName: 'User', admin: true, rank: 'Amir', sicil: '12345', canSendMessage: true },
+  { id: 'mock-user-id', username: 'user', password: 'password', firstName: 'Normal', lastName: 'User', admin: false, rank: 'Memur', sicil: '67890', canSendMessage: true },
 ];
 
-function ProtectedScreen({ children, user, navigation }) {
-  useEffect(() => {
-    if (!user) {
-      navigation.replace('Login');
-    }
-  }, [user, navigation]);
-
-  if (!user) return null;
-  return children;
-}
+const Stack = createNativeStackNavigator();
 
 export default function App() {
-  const [user, setUser] = useState(null);
-  const [users, setUsers] = useState([]);
-  const [inactiveSeconds, setInactiveSeconds] = useState(600);
-  const navigationRef = useRef(null);
-  const timerRef = useRef(null);
+  // Hook'lar her zaman en üst seviyede ve koşulsuz çağrılmalı.
+  // Bu kısım, bileşenin her render'ında aynı sırada çalışır.
+  const [fontsLoaded, fontError] = useFonts({
+    'Roboto-Regular': Roboto_400Regular,
+    'Roboto-Medium': Roboto_500Medium,
+    'Roboto-Bold': Roboto_700Bold,
+  });
 
-  useEffect(() => {
-    const loadUsers = async () => {
-      try {
-        const saved = await AsyncStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          setUsers(JSON.parse(saved));
-        } else {
-          await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(defaultUsers));
-          setUsers(defaultUsers);
-        }
-      } catch (error) {
-        console.warn('Kullanıcı yüklenemedi', error);
-        setUsers(defaultUsers);
+  const [user, setUser] = useState(null);
+  const [allUsers, setAllUsers] = useState(mockUsers);
+  const [isAuthLoading, setIsAuthLoading] = useState(true);
+  const timerRef = useRef(null);
+  const orientation = useOrientation(); // Ekran yönünü takip etmek için hook
+  const lastActiveTimeRef = useRef(Date.now());
+
+  // Splash screen'i gizlemek için bir callback fonksiyonu.
+  // Fontlar yüklendiğinde veya bir hata oluştuğunda çağrılır.
+  const onLayoutRootView = useCallback(async () => {
+    if (fontsLoaded || fontError) {
+      await SplashScreen.hideAsync();
+    }
+  }, [fontsLoaded, fontError]);
+
+  // Çıkış yapma fonksiyonu
+  const handleLogout = useCallback(async (reason = 'manual') => {
+    try {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      await AsyncStorage.removeItem('currentUser');
+      await AsyncStorage.removeItem('sessionToken');
+      setUser(null);
+      if (reason === 'auto') {
+        Alert.alert("Oturum Kapatıldı", "Uzun süre işlem yapmadığınız için güvenliğiniz amacıyla oturumunuz otomatik olarak sonlandırıldı.");
+      } else if (reason === 'duplicate_session') {
+        Alert.alert("Oturum Kapatıldı", "Hesabınıza başka bir cihazdan giriş yapıldığı için bu cihazdaki oturumunuz sonlandırıldı.");
       }
-    };
-    loadUsers();
+    } catch (e) {
+      console.error("Çıkış yapılırken hata oluştu:", e);
+    }
   }, []);
 
-  const persistUsers = async (nextUsers) => {
-    setUsers(nextUsers);
-    try {
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(nextUsers));
-    } catch (error) {
-      console.warn('Kullanıcı kaydedilirken hata oluştu', error);
-    }
-  };
-
-  const handleLogin = (username, password) => {
-    const matched = users.find(
-      (item) => item.username.toLowerCase() === username.toLowerCase() && item.password === password
-    );
-    if (matched) {
-      setUser(matched);
-      setInactiveSeconds(600);
-      return true;
-    }
-    return false;
-  };
-
-  const timerDisplay = () => {
-    const minutes = Math.floor(inactiveSeconds / 60);
-    const seconds = inactiveSeconds % 60;
-    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-  };
-
-  const resetInactivityTimer = () => {
+  // İnaktivite zamanlayıcısını sıfırla
+  const resetInactivityTimeout = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    lastActiveTimeRef.current = Date.now();
+    
     if (user) {
-      setInactiveSeconds(600);
+      timerRef.current = setTimeout(() => {
+        handleLogout('auto');
+      }, INACTIVITY_LIMIT);
     }
-  };
+  }, [user, handleLogout]);
 
+  // Uygulama başladığında kullanıcı oturumunu kontrol et.
   useEffect(() => {
-    if (!user) {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
-      return;
-    }
+    // Güvenlik gereği uygulama her açıldığında login sayfasından başlasın.
+    // Otomatik oturum açma (Auto-login) özelliği kaldırıldı.
+    setIsAuthLoading(false);
 
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-    }
+    // 2. Supabase'den kullanıcıları getir ve anlık dinle
+    const fetchUsers = async () => {
+      const { data, error } = await supabase.from('users').select('*');
+      if (!error && data) {
+        const normalizedData = data.map(u => ({
+          ...u,
+          firstName: u.firstName || u.first_name,
+          lastName: u.lastName || u.last_name,
+          canSendMessage: u.can_send_message // Yeni alan eklendi
+        }));
 
-    setInactiveSeconds(600);
-    timerRef.current = setInterval(() => {
-      setInactiveSeconds((seconds) => {
-        if (seconds <= 1) {
-          if (timerRef.current) {
-            clearInterval(timerRef.current);
-            timerRef.current = null;
+        // mockUsers ve Supabase'den gelen kullanıcıları birleştirirken çakışmaları yönet
+        const finalUsers = [...mockUsers]; // Başlangıçta mock kullanıcıları al
+        normalizedData.forEach(dbUser => {
+          const existingMockIndex = finalUsers.findIndex(mockUser => mockUser.username === dbUser.username);
+          if (existingMockIndex !== -1) {
+            // Eğer mock kullanıcı ile aynı kullanıcı adına sahip bir DB kullanıcısı varsa, DB kullanıcısını tercih et
+            finalUsers[existingMockIndex] = dbUser;
+          } else {
+            finalUsers.push(dbUser); // Yeni DB kullanıcısını ekle
           }
-          if (navigationRef.current) {
-            navigationRef.current.reset({ index: 0, routes: [{ name: 'Login' }] });
-          }
-          setUser(null);
-          return 0;
+        });
+        
+        const storedUserStr = await AsyncStorage.getItem('currentUser');
+        if (storedUserStr) {
+           try {
+             const storedUser = JSON.parse(storedUserStr);
+             const currentSessionToken = await AsyncStorage.getItem('sessionToken');
+             const me = normalizedData.find(u => u.username === storedUser.username);
+             if (me && me.session_token && currentSessionToken && me.session_token !== currentSessionToken) {
+                // Token uyuşmuyor, başkası girmiş.
+                handleLogout('duplicate_session');
+             }
+           } catch(e) {}
         }
-        return seconds - 1;
-      });
-    }, 1000);
+
+        setAllUsers(finalUsers);
+      }
+    };
+
+    fetchUsers();
+    const channel = supabase.channel(`users_realtime_${Date.now()}`) // Unique channel name
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, fetchUsers)
+      .subscribe();
+
+    return () => supabase.removeChannel(channel);
+  }, []); // Boş bağımlılık dizisi, sadece bir kez çalışmasını sağlar.
+
+  // AppState takibi: Uygulama arka plandan döndüğünde geçen süreyi kontrol et
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextAppState) => {
+      if (user && nextAppState === 'active') {
+        const elapsed = Date.now() - lastActiveTimeRef.current;
+        if (elapsed >= INACTIVITY_LIMIT) {
+          handleLogout('auto');
+        } else {
+          resetInactivityTimeout();
+        }
+      }
+    });
+
+    return () => subscription.remove();
+  }, [user, handleLogout, resetInactivityTimeout]);
+
+  // Canlı Konum Takibi (Her 30 saniyede bir)
+  useEffect(() => {
+    let intervalId;
+
+    const startLocationTracking = async () => {
+      if (!user) return;
+      
+      let { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') return;
+
+      const pushLocation = async () => {
+        if (AppState.currentState !== 'active') return;
+        try {
+          let loc = await Location.getCurrentPositionAsync({});
+          const locationData = {
+            latitude: loc.coords.latitude,
+            longitude: loc.coords.longitude,
+            last_active: new Date().toISOString(),
+            is_online: true
+          };
+
+          const { data, error } = await supabase
+            .from('tutanaklar')
+            .select('id')
+            .eq('turu', 'Location')
+            .eq('yazan_kullanici', user.username)
+            .single();
+
+          if (data) {
+             await supabase.from('tutanaklar').update({ 
+               detaylar: locationData,
+               adi_soyadi: `${user.firstName} ${user.lastName}` 
+             }).eq('id', data.id);
+          } else {
+             await supabase.from('tutanaklar').insert([{
+               seri_no: `LOC-${Date.now()}`,
+               turu: 'Location',
+               adi_soyadi: `${user.firstName} ${user.lastName}`,
+               tarih: new Date().toLocaleDateString('tr-TR'),
+               yazan_kullanici: user.username,
+               pdf_uri: '',
+               detaylar: locationData
+             }]);
+          }
+        } catch (e) {
+          // Sessizce hatayı yoksay (Ağ kopukluğu vb. için)
+        }
+      };
+
+      pushLocation(); // İlk atış
+      intervalId = setInterval(pushLocation, 30000); // 30 saniyede bir
+    };
+
+    startLocationTracking();
 
     return () => {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
+      if (intervalId) clearInterval(intervalId);
     };
   }, [user]);
 
-  const addUser = async (newUser) => {
-    const exists = users.some(
-      (item) => item.username.toLowerCase() === newUser.username.toLowerCase()
+  // Örnek bir giriş fonksiyonu
+  const handleLogin = useCallback(async (username, password) => {
+    console.log('handleLogin called with:', username);
+    const normalizedInput = username.trim().toLowerCase();
+    const foundUser = allUsers.find(u => 
+      u.username.toLowerCase() === normalizedInput && u.password === password
     );
-    if (exists) {
-      return false;
+    if (foundUser) {
+      // Veritabanı formatını (snake_case) uygulama formatına (camelCase) dönüştür
+      const normalizedUser = {
+        ...foundUser,
+        firstName: foundUser.firstName || foundUser.first_name,
+        lastName: foundUser.lastName || foundUser.last_name,
+        canSendMessage: foundUser.can_send_message !== undefined ? foundUser.can_send_message : (foundUser.canSendMessage !== undefined ? foundUser.canSendMessage : true),
+        can_send_message: foundUser.can_send_message !== undefined ? foundUser.can_send_message : (foundUser.canSendMessage !== undefined ? foundUser.canSendMessage : true)
+      };
+      const newToken = Date.now().toString() + '-' + Math.random().toString(36).substr(2, 9);
+      try {
+        await supabase.from('users').update({ session_token: newToken }).eq('username', foundUser.username);
+      } catch (e) {
+        console.error("Oturum token kaydedilemedi", e);
+      }
+      await AsyncStorage.setItem('sessionToken', newToken);
+      await AsyncStorage.setItem('currentUser', JSON.stringify(foundUser));
+      setUser(normalizedUser);
+      console.log('Login successful for:', foundUser.username);
+      return true;
     }
-    const nextUsers = [...users, newUser];
-    await persistUsers(nextUsers);
-    return true;
-  };
+    return false;
+  }, [allUsers]);
 
-  const deleteUser = async (username) => {
-    if (user?.username === username) {
-      Alert.alert('Silme Hatası', 'Kendi hesabınızı silemezsiniz.');
-      return false;
+  // Yeni kullanıcı ekleme fonksiyonu
+  const handleAddUser = useCallback(async (newUser) => {
+    try {
+      const { data, error } = await supabase.from('users').insert([{
+        username: newUser.username,
+        password: newUser.password,
+        first_name: newUser.firstName,
+        last_name: newUser.lastName,
+        rank: newUser.rank,
+        sicil: newUser.sicil,
+        admin: newUser.admin,
+        can_send_message: newUser.canSendMessage // Yeni alan eklendi
+      }]).select();
+      console.log('Supabase insert response - data:', data, 'error:', error);
+      if (error) {
+        console.error("Supabase insert error details:", JSON.stringify(error));
+        throw error;
+      }
+      return { success: true };
+    } catch (e) {
+      console.error("Kullanıcı kaydedilemedi:", e);
+      return { success: false, message: e.message || "Kullanıcı kaydedilirken bir hata oluştu." };
     }
-    const nextUsers = users.filter((item) => item.username.toLowerCase() !== username.toLowerCase());
-    await persistUsers(nextUsers);
-    return true;
-  };
+  }, []);
 
-  const handleLogout = (navigation) => {
-    setUser(null);
-    navigation.replace('Login');
-  };
+  // Kullanıcı silme fonksiyonu
+  const handleDeleteUser = useCallback(async (usernameToDelete) => {
+    // Varsayılan kullanıcıların silinmesini engelleyelim
+    console.log('handleDeleteUser called for:', usernameToDelete);
+    if (mockUsers.some(u => u.username === usernameToDelete)) {
+      console.log('Attempted to delete mock user:', usernameToDelete);
+      return { success: false, message: 'Varsayılan sistem kullanıcıları silinemez.' };
+    }
 
+    try {
+      const userDoc = allUsers.find(u => u.username === usernameToDelete);
+      if (userDoc && userDoc.id) {
+        const { error } = await supabase.from('users').delete().eq('id', userDoc.id);
+        if (error) throw error;
+        return { success: true };
+      }
+      return { success: false, message: 'Kullanıcı veritabanında bulunamadı.' };
+    } catch (e) {
+      console.error("Kullanıcı silinemedi:", e);
+      return { success: false, message: 'Kullanıcı silinirken bir hata oluştu.' };
+    }
+  }, [allUsers]);
+
+  // Kullanıcı aktif olduğunda veya değiştiğinde zamanlayıcıyı yönet
+  useEffect(() => {
+    if (user) {
+      resetInactivityTimeout();
+    } else {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    }
+    return () => { if (timerRef.current) clearTimeout(timerRef.current); };
+  }, [user, resetInactivityTimeout]);
+
+  // Aktif kullanıcının verilerini allUsers listesi güncellendikçe gerçek zamanlı senkronize et
+  useEffect(() => {
+    if (user && allUsers.length > 0) {
+      const updatedUser = allUsers.find(u => u.username === user.username);
+      if (updatedUser) {
+        const normalizedUser = {
+          ...user,
+          ...updatedUser,
+          firstName: updatedUser.firstName || updatedUser.first_name,
+          lastName: updatedUser.lastName || updatedUser.last_name,
+          canSendMessage: updatedUser.can_send_message !== undefined ? updatedUser.can_send_message : (updatedUser.canSendMessage !== undefined ? updatedUser.canSendMessage : true)
+        };
+        // Yalnızca canSendMessage veya diğer önemli alanlar değiştiğinde state'i güncelle (sonsuz döngüyü önlemek için)
+        if (
+          normalizedUser.canSendMessage !== user.canSendMessage ||
+          normalizedUser.admin !== user.admin ||
+          normalizedUser.firstName !== user.firstName ||
+          normalizedUser.lastName !== user.lastName ||
+          normalizedUser.rank !== user.rank
+        ) {
+          console.log("Aktif kullanıcı verileri güncellendi:", normalizedUser.username, "canSendMessage:", normalizedUser.canSendMessage);
+          setUser(normalizedUser);
+        }
+      }
+    }
+  }, [allUsers, user]);
+
+  // Fontlar yüklenmediyse veya hata varsa null döndür.
+  // Bu, Hook'lar çağrıldıktan sonraki koşullu render'dır, Hook sırasını etkilemez.
+  if ((!fontsLoaded && !fontError) || isAuthLoading) {
+    return null; // Splash screen hala gösteriliyor
+  }
+
+  // Fontlar yüklendiğinde (veya hata oluştuğunda) uygulamayı render et
   return (
-    <NavigationContainer ref={navigationRef} onStateChange={resetInactivityTimer}>
-      <Stack.Navigator
-        initialRouteName="Login"
-        screenOptions={({ navigation }) => ({
-          headerStyle: { backgroundColor: '#103d7d' },
-          headerTintColor: '#fff',
-          contentStyle: { backgroundColor: '#eef2f8' },
-          headerTitleAlign: 'center',
-          headerTitle: ({ children }) => (
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Image
-                source={require('./assets/mudanya-logo.png')}
-                style={{ width: 30, height: 30, borderRadius: 6, marginRight: 8 }}
-                resizeMode="contain"
+    <View style={{ flex: 1 }} onLayout={onLayoutRootView}>
+      <NavigationContainer>
+        <Stack.Navigator screenOptions={{ 
+          headerTintColor: '#103d7d'
+        }}>
+          {user === null ? (
+            <Stack.Screen name="Login" options={{ headerShown: false }}>
+              {props => <LoginScreen {...props} users={allUsers} onLogin={handleLogin} />}
+            </Stack.Screen>
+          ) : (
+            <>
+              <Stack.Screen name="Home" options={{ headerShown: false }}>
+                {props => <HomeScreen {...props} user={user} onLogout={handleLogout} />}
+              </Stack.Screen>
+              <Stack.Screen name="Yonetmelik" options={{ title: 'Yönetmelik ve Kanunlar' }}>
+                {props => <YonetmelikScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="YonetmelikEkle" options={{ title: 'Yönetmelik Ekle' }} component={YonetmelikEkleScreen} />
+              <Stack.Screen name="Mesaj" options={{ title: 'Mesajlar' }}>
+                {props => <MesajScreen {...props} user={user} users={allUsers} />}
+              </Stack.Screen>
+              <Stack.Screen name="YazilanCezalar" options={{ title: 'Yazılan Cezalar' }}>
+                {props => <YazilanCezalarScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="CezaIslemleri" options={{ title: 'Ceza Tutanakları' }}>
+                {props => <CezaIslemleriScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen 
+                name="BelediyeUcretTarifesi"
+                options={{ title: 'Belediye Ücret Tarifesi' }}
+              >
+                {props => <BelediyeUcretTarifesiScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="ExcelVeriGirisi" options={{ title: 'Excel Veri Girişi' }}>
+                {props => <ExcelVeriGirisiScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="IdariYaptirimKararTutanagi" options={{ title: 'İdari Yaptırım Karar Tutanağı' }}>
+                {props => <IdariYaptirimKararTutanagiScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="TespitTutanagi" options={{ title: 'Tespit Tutanağı' }}>
+                {props => <TespitTutanagiScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="Ihtarname" options={{ title: 'İhtarname' }}>
+                {props => <IhtarnameScreen {...props} user={user} navigation={props.navigation} route={props.route} />}
+              </Stack.Screen>
+              <Stack.Screen name="MuhurlemeTutanagi" options={{ title: 'Mühürleme Tutanağı' }}>
+                {props => <MuhurlemeTutanagiScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="MuhurFekkiTutanagi" options={{ title: 'Mühür Fekki Tutanağı' }}>
+                {props => <MuhurFekkiTutanagiScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="MuhurAcmaTutanagi" options={{ title: 'Mühür Açma Tutanağı' }}>
+                {props => <MuhurAcmaTutanagiScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="ElTutanagi" options={{ title: 'El Tutanağı' }}>
+                {props => <ElTutanagiScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="CezaTutanakSorgula" options={{ title: 'Ceza Tutanak Sorgula' }} component={CezaTutanakSorgulaScreen} />
+              <Stack.Screen 
+                name="PDFGoruntuleme" 
+                options={{ title: 'PDF Görüntüleme' }} 
+                component={PDFGoruntulemeScreen} 
               />
-              <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>{children}</Text>
-            </View>
-          ),
-          headerRightContainerStyle: { paddingRight: 8 },
-          headerRight: () =>
-            user ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Text style={{ color: '#fff', fontWeight: '600', marginRight: 10 }}>
-                  {user.firstName} {user.lastName}
-                </Text>
-                <Text style={{ color: '#fff', marginRight: 10, fontWeight: '600' }}>
-                  {timerDisplay()}
-                </Text>
-                <Pressable onPress={() => handleLogout(navigation)} style={{ padding: 6 }}>
-                  <MaterialCommunityIcons name="logout" size={22} color="#fff" />
-                </Pressable>
-              </View>
-            ) : null,
-        })}
-      >
-        <Stack.Screen name="Login" options={{ headerShown: false }}>
-          {(props) => <LoginScreen {...props} users={users} onLogin={handleLogin} />}
-        </Stack.Screen>
-
-        <Stack.Screen name="Home" options={{ title: 'Mudanya Belediyesi' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              {user?.admin ? (
-                <AdminHomeScreen {...props} user={user} users={users} addUser={addUser} deleteUser={deleteUser} />
-              ) : (
-                <HomeScreen {...props} user={user} />
-              )}
-            </ProtectedScreen>
+              <Stack.Screen 
+                name="ResimGoruntuleme" 
+                options={{ title: 'Resim Görüntüleme' }} 
+                component={ResimGoruntulemeScreen} 
+              />
+              <Stack.Screen name="Takip" options={{ title: 'Takip Edilecek İşler' }} component={TakipScreen} />
+              <Stack.Screen name="Sikayet">
+                {props => <SikayetScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="SikayetOlustur" options={{ title: 'Şikayet Yönlendir' }} component={SikayetOlusturScreen} />
+              <Stack.Screen name="SikayetDetay" options={{ title: 'Şikayet Detayı' }} component={SikayetDetayScreen} />
+              <Stack.Screen name="Teblig" options={{ title: 'Tebliğ Evrakları' }} component={TebligScreen} />
+              <Stack.Screen name="BelediyeUcretTarifesiYazdir" options={{ title: 'Belediye Ücret Tarifesi Yazdır' }} component={BelediyeUcretTarifesiYazdirScreen} />
+              <Stack.Screen name="UserManagement" options={{ title: 'Kullanıcı Yönetimi' }}>
+                {props => <UserManagementScreen {...props} currentUser={user} users={allUsers} addUser={handleAddUser} deleteUser={handleDeleteUser} />}
+              </Stack.Screen>
+              <Stack.Screen name="UserProfile" options={{ title: 'Profilim' }}>
+                {(props) => <UserProfileScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="MessagePermission" options={{ title: 'Mesaj Yazma Yetkileri' }}>
+                {props => <MessagePermissionScreen {...props} currentUser={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="SikayetHarita" options={{ title: 'Şikayet Haritası' }}>
+                {props => <SikayetHaritaScreen {...props} currentUser={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="CanliTakip" options={{ title: 'Canlı Personel Takibi' }}>
+                {props => <CanliTakipScreen {...props} currentUser={user} />}
+              </Stack.Screen>
+            </>
           )}
-        </Stack.Screen>
-
-        <Stack.Screen name="UserManagement" options={{ title: 'Kullanıcı Yönetimi' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <UserManagementScreen {...props} user={user} users={users} addUser={addUser} deleteUser={deleteUser} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="CezaTutanaklari" options={{ title: 'Ceza Tutanağı' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <CezaTutanaklariScreen {...props} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="IdariYaptirimKararTutanagi" options={{ title: 'İdari Yaptırım Karar Tutanağı' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <IdariYaptirimKararTutanagiScreen {...props} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="TespitTutanagi" options={{ title: 'Tespit Tutanağı' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <TespitTutanagiScreen {...props} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="Ihtarname" options={{ title: 'İhtarname' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <IhtarnameScreen {...props} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="MuhurlemeTutanagi" options={{ title: 'Mühürleme Tutanağı' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <MuhurlemeTutanagiScreen {...props} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="MuhurFekkiTutanagi" options={{ title: 'Mühür Fekki Tutanağı' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <MuhurFekkiTutanagiScreen {...props} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="MuhurAcmaTutanagi" options={{ title: 'Mühür Açma Tutanağı' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <MuhurAcmaTutanagiScreen {...props} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="ElTutanagi" options={{ title: 'El Tutanağı' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <ElTutanagiScreen {...props} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="Yonetmelik" options={{ title: 'Yönetmelik ve Kanunlar' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <YonetmelikScreen {...props} user={user} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="Mesaj" options={{ title: 'Mesaj' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <MesajScreen {...props} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="Takip" options={{ title: 'Takip Edilecek İşler' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <TakipScreen {...props} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="Sikayet" options={{ title: 'Şikayetler' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <SikayetScreen {...props} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="Teblig" options={{ title: 'Tebliğ Evrakları' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <TebligScreen {...props} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="YonetmelikEkle" options={{ title: 'Yönetmelik Ekle' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <YonetmelikEkleScreen {...props} user={user} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="BelediyeUcretTarifesi" options={{ title: 'Belediye Ücret Tarifesi' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <BelediyeUcretTarifesiScreen {...props} user={user} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="ExcelVeriGirisi" options={{ title: 'Excel Veri Girişi' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <ExcelVeriGirisiScreen {...props} user={user} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="PDFGoruntuleme" options={{ title: 'PDF Görüntüleme' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <PDFGoruntulemeScreen {...props} user={user} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="ResimGoruntuleme" options={{ title: 'Resim Görüntüleme' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <ResimGoruntulemeScreen {...props} user={user} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-
-        <Stack.Screen name="CezaTutanakSorgula" options={{ title: 'Ceza Tutanığı Sorgula' }}>
-          {(props) => (
-            <ProtectedScreen {...props} user={user}>
-              <CezaTutanakSorgulaScreen {...props} />
-            </ProtectedScreen>
-          )}
-        </Stack.Screen>
-      </Stack.Navigator>
-    </NavigationContainer>
+        </Stack.Navigator>
+      </NavigationContainer>
+    </View>
   );
 }

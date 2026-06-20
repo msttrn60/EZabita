@@ -21,7 +21,7 @@ export default function CezaTutanaklariScreen({ navigation }) {
     { id: 4, title: 'MuhurlemeTutanagi', icon: 'package-up', color: '#17a2b8' },
     { id: 5, title: 'MuhurFekkiTutanagi', icon: 'package-variant-closed', color: '#6f42c1' },
     { id: 6, title: 'MuhurAcmaTutanagi', icon: 'package-variant', color: '#e83e8c' },
-    { id: 7, title: 'ElTutanagi', icon: 'hand-paper', color: '#fd7e14' },
+    { id: 7, title: 'ElTutanagi', icon: 'hand-back-left', color: '#fd7e14' },
     { id: 8, title: 'BelediyeUcretTarifesi', icon: 'currency-try', color: '#6f42c1' },
     { id: 9, title: 'ExcelVeriGirisi', icon: 'table-edit', color: '#103d7d' }
   ];

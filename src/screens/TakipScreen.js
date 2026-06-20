@@ -1,43 +1,34 @@
-import { SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { SafeAreaView, StyleSheet, Text, View, ScrollView } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { getFontSize } from '../utils/responsive';
 
 export default function TakipScreen() {
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.card}>
-        <Text style={styles.title}>Takip Edilecek İşler</Text>
-        <Text style={styles.description}>
-          Takip edilmesi gereken işler listesini buradan görürsünüz. Görevleri tamamlamak için gerekli adımları takip edin.
-        </Text>
-      </View>
+      <ScrollView contentContainerStyle={styles.scrollContainer}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Takip Edilecek İşler</Text>
+          <Text style={styles.subtitle}>Girişi yapılan ve takip süreci devam eden işleri görüntüleyin.</Text>
+        </View>
+
+        <View style={styles.emptyState}>
+          <MaterialCommunityIcons name="clipboard-check-outline" size={64} color="#94a3b8" />
+          <Text style={styles.emptyTitle}>Henüz takip edilen iş bulunmuyor</Text>
+          <Text style={styles.emptySubtitle}>Takip listeniz boş olduğunda burada hiçbir şey görünmez.</Text>
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#eef2f8',
-    padding: 20,
-  },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 18,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 5,
-  },
-  title: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#103d7d',
-    marginBottom: 12,
-  },
-  description: {
-    fontSize: 16,
-    lineHeight: 24,
-    color: '#3d576f',
-  },
+  container: { flex: 1, backgroundColor: '#eef2f8' },
+  scrollContainer: { padding: 20 },
+  header: { marginBottom: 20 },
+  title: { fontSize: getFontSize(24), fontWeight: '700', color: '#103d7d' },
+  subtitle: { marginTop: 6, color: '#5d7a9c', fontSize: getFontSize(15) },
+  emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60 },
+  emptyTitle: { fontSize: getFontSize(18), fontWeight: '600', color: '#64748b', marginTop: 16, textAlign: 'center' },
+  emptySubtitle: { fontSize: getFontSize(14), color: '#94a3b8', marginTop: 8, textAlign: 'center', lineHeight: 20 },
 });

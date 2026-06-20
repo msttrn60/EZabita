@@ -1,12 +1,17 @@
-import React, { useState, useEffect } from 'react';
-import { SafeAreaView, StyleSheet, Text, View, ScrollView, TouchableOpacity, Alert, TextInput } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { SafeAreaView, StyleSheet, Text, View, ScrollView, Alert, TextInput, TouchableOpacity, ActivityIndicator, Platform } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Table, Row, Rows, TableWrapper } from 'react-native-table-component';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import * as Clipboard from 'expo-clipboard';
+import { supabase } from '../config/supabase';
 
-export default function ExcelVeriGirisiScreen({ navigation }) {
+export default function ExcelVeriGirisiScreen({ navigation, user }) {
+  const [seriNo, setSeriNo] = useState('');
   const [veriler, setVeriler] = useState([]);
+  const [error, setError] = useState(null);
+  const [yukleniyor, setYukleniyor] = useState(false);
   const [yeniKayit, setYeniKayit] = useState({
     personel_id: '',
     personel_adi: '',
@@ -14,23 +19,61 @@ export default function ExcelVeriGirisiScreen({ navigation }) {
     ceza_miktari: '',
     kategori: '',
     muhatap: '',
-    tarih: new Date().toISOString().split('T')[0]
+    tarih: new Date().toLocaleDateString('tr-TR'),
+    aciklama: '',
   });
 
-  useEffect(() => {
-    verileriYukle();
+  const sonSeriNoGetir = useCallback(async () => {
+    try {
+      const currentYear = new Date().getFullYear();
+      const prefix = `${currentYear}/`;
+      const { data, error } = await supabase
+        .from('tutanaklar')
+        .select('seri_no')
+        .eq('turu', 'Excel Veri Girişi');
+
+      let nextSequence = 1;
+      if (data && data.length > 0) {
+        const sequences = data
+          .map(doc => doc.seri_no)
+          .filter(no => typeof no === 'string' && no.startsWith(prefix))
+          .map(no => parseInt(no.split('/')[1]) || 0);
+
+        if (sequences.length > 0) {
+          nextSequence = Math.max(...sequences) + 1;
+        }
+      }
+      setSeriNo(`${prefix}${nextSequence.toString().padStart(6, '0')}`);
+    } catch (error) {
+      console.error("Seri no hatası:", error);
+    }
   }, []);
 
   const verileriYukle = async () => {
+    setYukleniyor(true);
+    setError(null);
     try {
-      const kayitliVeriler = await AsyncStorage.getItem('@ezabita_ceza_verileri');
-      const veriArray = kayitliVeriler ? JSON.parse(kayitliVeriler) : [];
-      setVeriler(veriArray);
+      const { data, error } = await supabase
+        .from('tutanaklar')
+        .select('*')
+        .eq('turu', 'Excel Veri Girişi')
+        .order('eklenme_tarihi', { ascending: false });
+
+      if (error) throw error;
+      setVeriler(data.map(item => ({ id: item.id, seri_no: item.seri_no, ...item.detaylar })));
     } catch (error) {
-      console.error('Veriler yüklenirken hata:', error);
-      Alert.alert('Hata', 'Veriler yüklenirken bir hata oluştu.');
+      setError('Veriler yüklenirken hata oluştu: ' + error.message);
+    } finally {
+      setYukleniyor(false);
     }
   };
+
+  useFocusEffect(
+    useCallback(() => {
+      sonSeriNoGetir();
+      verileriYukle();
+    }, [sonSeriNoGetir])
+  );
 
   const handleInputChange = (field, value) => {
     setYeniKayit(prev => ({
@@ -41,6 +84,7 @@ export default function ExcelVeriGirisiScreen({ navigation }) {
 
   const kaydet = async () => {
     // Validasyon
+    setError(null);
     if (!yeniKayit.personel_adi.trim() || !yeniKayit.ceza_tutari.trim() || !yeniKayit.ceza_miktari.trim()) {
       Alert.alert('Hata', 'Lütfen zorunlu alanları doldurun.');
       return;
@@ -54,17 +98,24 @@ export default function ExcelVeriGirisiScreen({ navigation }) {
     }
 
     try {
-      const yeniVeri = {
-        id: Date.now().toString(),
-        ...yeniKayit,
-        ceza_miktari: cezaMiktari,
-        eklenme_tarihi: new Date().toISOString()
+      const yeniTutanakKaydi = {
+        seri_no: seriNo,
+        turu: 'Excel Veri Girişi',
+        adi_soyadi: yeniKayit.muhatap || yeniKayit.personel_adi,
+        tarih: yeniKayit.tarih,
+        yazan_kullanici: user?.username,
+        detaylar: {
+          ...yeniKayit,
+          ceza_miktari: cezaMiktari,
+        },
       };
 
-      const guncelVeriler = [...veriler, yeniVeri];
-      await AsyncStorage.setItem('@ezabita_ceza_verileri', JSON.stringify(guncelVeriler));
-      
-      setVeriler(guncelVeriler);
+      const { error } = await supabase.from('tutanaklar').insert([yeniTutanakKaydi]);
+      if (error) throw error;
+
+      Alert.alert('Başarılı', 'Veri başarıyla veritabanına kaydedildi.');
+      verileriYukle(); // Listeyi yenile
+      sonSeriNoGetir(); // Yeni seri no al
       
       // Formu temizle
       setYeniKayit({
@@ -74,13 +125,13 @@ export default function ExcelVeriGirisiScreen({ navigation }) {
         ceza_miktari: '',
         kategori: '',
         muhatap: '',
-        tarih: new Date().toISOString().split('T')[0]
+        tarih: new Date().toLocaleDateString('tr-TR'),
+        aciklama: ''
       });
-
-      Alert.alert('Başarılı', 'Veri başarıyla kaydedildi.');
     } catch (error) {
-      console.error('Kaydetme hatası:', error);
-      Alert.alert('Hata', 'Veri kaydedilirken bir hata oluştu.');
+      setError('Kaydetme sırasında hata oluştu: ' + error.message);
+    } finally {
+      setYukleniyor(false);
     }
   };
 
@@ -95,18 +146,24 @@ export default function ExcelVeriGirisiScreen({ navigation }) {
           style: 'destructive',
           onPress: async () => {
             try {
-              const guncelVeriler = veriler.filter(veri => veri.id !== id);
-              await AsyncStorage.setItem('@ezabita_ceza_verileri', JSON.stringify(guncelVeriler));
-              setVeriler(guncelVeriler);
+              setError(null);
+              const { error } = await supabase.from('tutanaklar').delete().eq('id', id);
+              if (error) throw error;
+              verileriYukle();
               Alert.alert('Başarılı', 'Kayıt silindi.');
             } catch (error) {
-              console.error('Silme hatası:', error);
-              Alert.alert('Hata', 'Kayıt silinirken bir hata oluştu.');
+              setError('Silme sırasında hata oluştu: ' + error.message);
             }
           }
         }
       ]
     );
+  };
+
+  const handleKopyala = async (text) => {
+    if (!text) return;
+    await Clipboard.setStringAsync(text);
+    Alert.alert('Bilgi', 'Hata mesajı panoya kopyalandı.');
   };
 
   const pdfOlustur = async () => {
@@ -160,6 +217,7 @@ export default function ExcelVeriGirisiScreen({ navigation }) {
             <div class="title">Mudanya Belediyesi - Ceza Raporu</div>
             <div>Tarih: ${new Date().toLocaleDateString('tr-TR')}</div>
           </div>
+          <div class="seri-no">Seri No: ${seriNo}</div>
           
           <table>
             <thead>
@@ -171,6 +229,7 @@ export default function ExcelVeriGirisiScreen({ navigation }) {
                 <th>Kategori</th>
                 <th>Muhatap</th>
                 <th>Tarih</th>
+                <th>Açıklama</th>
               </tr>
             </thead>
             <tbody>
@@ -183,6 +242,7 @@ export default function ExcelVeriGirisiScreen({ navigation }) {
                   <td>${veri.kategori}</td>
                   <td>${veri.muhatap}</td>
                   <td>${veri.tarih}</td>
+                  <td>${veri.aciklama || '-'}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -195,12 +255,9 @@ export default function ExcelVeriGirisiScreen({ navigation }) {
         </html>
       `;
 
-      await Print.printAsync({
-        html: htmlContent,
-        orientation: 'portrait'
-      });
+      const { uri } = await Print.printToFileAsync({ html: htmlContent });
+      if (Platform.OS !== 'web') await Sharing.shareAsync(uri);
     } catch (error) {
-      console.error('PDF oluşturma hatası:', error);
       Alert.alert('Hata', 'PDF oluşturulurken bir hata oluştu.');
     }
   };
@@ -208,28 +265,74 @@ export default function ExcelVeriGirisiScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.headerContainer}>
-        <MaterialCommunityIcons 
-          name="table-edit" 
-          size={32} 
-          color="#103d7d" 
-          style={styles.headerIcon}
-        />
+        <MaterialCommunityIcons name="table-edit" size={32} color="#fff" style={styles.headerIcon} />
         <Text style={styles.title}>Excel Veri Girişi</Text>
-        <Text style={styles.subtitle}>Mudanya Belediyesi</Text>
+        <View style={styles.seriNoBox}>
+          <Text style={styles.seriNoLabel}>SERİ NO: {seriNo}</Text>
+        </View>
       </View>
       
       <ScrollView style={styles.scrollView}>
-        <View style={styles.emptyState}>
-          <MaterialCommunityIcons 
-            name="table-edit" 
-            size={64} 
-            color="#103d7d" 
-            style={styles.emptyIcon}
-          />
-          <Text style={styles.emptyTitle}>Excel Veri Girişi</Text>
-          <Text style={styles.emptyDescription}>
-            Henüz veri girişi yapılmamış. Buradan Excel benzeri bir arayüzde ceza verileri girişi yapabilirsiniz.
-          </Text>
+        {error && (
+          <View style={styles.errorContainer}>
+            <MaterialCommunityIcons name="alert-circle" size={32} color="#ef4444" />
+            <View style={styles.errorTextContainer}>
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+            <View style={styles.errorActionRow}>
+              <TouchableOpacity style={styles.errorActionButton} onPress={() => setError(null)}>
+                <Text style={styles.errorActionButtonText}>Kapat</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.errorActionButton, { backgroundColor: '#64748b' }]} onPress={() => handleKopyala(error)}>
+                <MaterialCommunityIcons name="content-copy" size={16} color="#fff" />
+                <Text style={[styles.errorActionButtonText, { marginLeft: 5 }]}>Kopyala</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        <View style={styles.formContainer}>
+          <View style={styles.formRow}>
+            <View style={styles.formField}>
+              <Text style={styles.label}>Personel Adı</Text>
+              <TextInput style={styles.input} value={yeniKayit.personel_adi} onChangeText={(v) => handleInputChange('personel_adi', v)} />
+            </View>
+            <View style={styles.formField}>
+              <Text style={styles.label}>Ceza Miktarı</Text>
+              <TextInput style={styles.input} value={yeniKayit.ceza_miktari} onChangeText={(v) => handleInputChange('ceza_miktari', v)} keyboardType="numeric" />
+            </View>
+          </View>
+          <View style={styles.formRow}>
+            <View style={styles.formField}>
+              <Text style={styles.label}>Kategori</Text>
+              <TextInput style={styles.input} value={yeniKayit.kategori} onChangeText={(v) => handleInputChange('kategori', v)} />
+            </View>
+            <View style={styles.formField}>
+              <Text style={styles.label}>Muhatap</Text>
+              <TextInput style={styles.input} value={yeniKayit.muhatap} onChangeText={(v) => handleInputChange('muhatap', v)} />
+            </View>
+          </View>
+          <TouchableOpacity style={styles.saveButton} onPress={kaydet} disabled={yukleniyor}>
+            {yukleniyor ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>KAYDET</Text>}
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.tableContainer}>
+          <View style={styles.tableHeader}>
+            <Text style={styles.tableTitle}>Son Kayıtlar</Text>
+            <TouchableOpacity style={styles.pdfButton} onPress={pdfOlustur}>
+              <Text style={styles.buttonText}>PDF İndir</Text>
+            </TouchableOpacity>
+          </View>
+          {veriler.map((item, index) => (
+            <View key={item.id} style={styles.veriItem}>
+              <View style={styles.veriHeader}>
+                <Text style={styles.veriBaslik}>{item.muhatap || 'İsimsiz'}</Text>
+                <TouchableOpacity onPress={() => sil(item.id)}><MaterialCommunityIcons name="trash-can-outline" size={20} color="#dc2626" /></TouchableOpacity>
+              </View>
+              <Text style={styles.veriText}>{item.kategori} - {item.ceza_tutari}</Text>
+            </View>
+          ))}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -425,5 +528,41 @@ const styles = StyleSheet.create({
     color: '#666',
     textAlign: 'center',
     lineHeight: 24,
+  },
+  errorContainer: {
+    backgroundColor: '#fee2e2',
+    margin: 20,
+    padding: 15,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    alignItems: 'center',
+  },
+  errorTextContainer: {
+    marginVertical: 10,
+  },
+  errorText: {
+    color: '#991b1b',
+    fontSize: 14,
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  errorActionRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  errorActionButton: {
+    backgroundColor: '#ef4444',
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorActionButtonText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
   },
 });

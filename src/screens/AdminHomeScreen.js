@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { SafeAreaView, StyleSheet, Text, View, Pressable, ScrollView } from 'react-native';
+import { SafeAreaView, StyleSheet, Text, View, Pressable, ScrollView, Image } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 const filters = ['Tümü', 'Hazır', 'Beklemede', 'Acil'];
@@ -22,7 +22,18 @@ export default function AdminHomeScreen({ navigation, user }) {
 
   return (
     <SafeAreaView style={styles.page}>
-      <ScrollView contentContainerStyle={styles.scrollContainer}>
+      <Image 
+        source={require('../../assets/zabitalogo.jpg')} 
+        style={{
+          position: 'absolute',
+          width: '100%',
+          height: '100%',
+          opacity: 0.1,
+          zIndex: 0
+        }} 
+        resizeMode="contain" 
+      />
+      <ScrollView contentContainerStyle={[styles.scrollContainer, { zIndex: 1 }]}>
         <View style={styles.header}>
           <Text style={styles.brand}>Hoş geldiniz, {user?.firstName} {user?.lastName}</Text>
           <Text style={styles.subtitle}>Yönetici panelinde verileri filtreleyebilir ve kullanıcı ekleyebilirsiniz.</Text>
@@ -48,7 +59,7 @@ export default function AdminHomeScreen({ navigation, user }) {
               <Text style={styles.linkLabel}>Takip</Text>
             </Pressable>
             <Pressable style={styles.linkCard} onPress={() => navigation.navigate('Sikayet')}>
-              <MaterialCommunityIcons name="hand-heart" size={28} color="#103d7d" />
+              <MaterialCommunityIcons name="account-alert" size={28} color="#103d7d" />
               <Text style={styles.linkLabel}>Şikayet</Text>
             </Pressable>
           </View>
@@ -58,7 +69,7 @@ export default function AdminHomeScreen({ navigation, user }) {
               <Text style={styles.linkLabel}>Mesaj</Text>
             </Pressable>
             <Pressable style={styles.linkCard} onPress={() => navigation.navigate('Teblig')}>
-              <MaterialCommunityIcons name="file-document-box" size={28} color="#103d7d" />
+              <MaterialCommunityIcons name="file-document-outline" size={28} color="#103d7d" />
               <Text style={styles.linkLabel}>Tebliğ</Text>
             </Pressable>
           </View>
@@ -67,15 +78,25 @@ export default function AdminHomeScreen({ navigation, user }) {
               <MaterialCommunityIcons name="book-open-variant" size={28} color="#103d7d" />
               <Text style={styles.linkLabel}>Yönetmelik</Text>
             </Pressable>
-            <Pressable style={styles.linkCard} onPress={() => navigation.navigate('CezaTutanakSorgula')}>
-              <MaterialCommunityIcons name="file-search" size={28} color="#103d7d" />
-              <Text style={styles.linkLabel}>Ceza Tutanığı Sorgula</Text>
+            <Pressable style={styles.linkCard} onPress={() => navigation.navigate('YazilanCezalar')}>
+              <MaterialCommunityIcons name="file-document-multiple" size={28} color="#103d7d" />
+              <Text style={styles.linkLabel}>Yazılan Cezalar</Text>
             </Pressable>
           </View>
           <View style={styles.linkRow}>
-            <Pressable style={styles.managementCard} onPress={() => navigation.navigate('UserManagement')}>
+            <Pressable style={styles.linkCard} onPress={() => navigation.navigate('MessagePermission')}>
+              <MaterialCommunityIcons name="message-lock-outline" size={28} color="#103d7d" />
+              <Text style={styles.linkLabel}>Mesaj Yetkileri</Text>
+            </Pressable>
+            <Pressable style={styles.linkCard} onPress={() => navigation.navigate('UserManagement')}>
               <MaterialCommunityIcons name="account-cog" size={28} color="#103d7d" />
               <Text style={styles.linkLabel}>Kullanıcı Yönetimi</Text>
+            </Pressable>
+          </View>
+          <View style={styles.linkRow}>
+            <Pressable style={styles.managementCard} onPress={() => navigation.navigate('SikayetHarita')}>
+              <MaterialCommunityIcons name="map-marker-radius" size={28} color="#103d7d" />
+              <Text style={styles.linkLabel}>Şikayet Haritası</Text>
             </Pressable>
           </View>
         </View>

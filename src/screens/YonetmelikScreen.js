@@ -1,48 +1,35 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, ScrollView, Pressable, Alert, RefreshControl, TouchableOpacity, Button } from 'react-native';
+import { StyleSheet, Text, View, ScrollView, Pressable, Alert, RefreshControl, TouchableOpacity } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const YONETMELIK_KEY = '@ezabita_yonetmelikler';
+import { supabase } from '../config/supabase';
+import { getFontSize } from '../utils/responsive';
 
 export default function YonetmelikScreen({ navigation, user }) {
   const [yonetmelikler, setYonetmelikler] = useState([]);
   const [yukleniyor, setYukleniyor] = useState(false);
 
-  const yonetmelikleriYukle = async () => {
-    console.log('Yönetmelikler yükleniyor...');
-    setYukleniyor(true);
-    try {
-      const mevcutYonetmelikler = await AsyncStorage.getItem(YONETMELIK_KEY);
-      console.log('AsyncStorage\'dan gelen veri:', mevcutYonetmelikler);
-      const veriler = mevcutYonetmelikler ? JSON.parse(mevcutYonetmelikler) : [];
-      console.log('Parse edilmiş veriler:', veriler);
-      const siralanmisVeriler = veriler.sort((a, b) => new Date(b.eklenmeTarihi) - new Date(a.eklenmeTarihi));
-      console.log('Sıralanmış veriler:', siralanmisVeriler);
-      setYonetmelikler(siralanmisVeriler);
-    } catch (error) {
-      console.error('Yönetmelikler yüklenirken hata:', error);
-      Alert.alert('Hata', 'Yönetmelikler yüklenirken bir hata oluştu.');
-    } finally {
-      setYukleniyor(false);
-    }
-  };
-
   useEffect(() => {
-    yonetmelikleriYukle();
-    
-    // Sayfa her focus olduğunda verileri yenile
-    const unsubscribe = navigation.addListener('focus', () => {
-      yonetmelikleriYukle();
-    });
+    const fetchYonetmelikler = async () => {
+      setYukleniyor(true);
+      const { data, error } = await supabase
+        .from('yonetmelikler')
+        .select('*')
+        .order('eklenme_tarihi', { ascending: false });
+      
+      if (!error) setYonetmelikler(data);
+      setYukleniyor(false);
+    };
 
-    return unsubscribe;
-  }, [navigation]);
+    fetchYonetmelikler();
+    const channel = supabase.channel('yonetmelik_changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'yonetmelikler' }, fetchYonetmelikler)
+      .subscribe();
+
+    return () => supabase.removeChannel(channel);
+  }, []);
 
   const yonetmelikSil = async (id) => {
-    console.log('Silme fonksiyonu çağrıldı - ID:', id);
-    console.log('Mevcut yönetmelikler:', yonetmelikler);
-    
     Alert.alert(
       'Silme Onayı',
       'Bu yönetmeliği silmek istediğinizden emin misiniz?',
@@ -54,19 +41,14 @@ export default function YonetmelikScreen({ navigation, user }) {
           onPress: async () => {
             console.log('Silme onaylandı - ID:', id);
             try {
-              const guncelYonetmelikler = yonetmelikler.filter(y => y.id !== id);
-              console.log('Filtrelenmiş yönetmelikler:', guncelYonetmelikler);
-              console.log('Silinen yönetmelik sayısı:', yonetmelikler.length - guncelYonetmelikler.length);
+              const silinecek = yonetmelikler.find(y => y.id === id);
               
-              await AsyncStorage.setItem(YONETMELIK_KEY, JSON.stringify(guncelYonetmelikler));
-              console.log('AsyncStorage güncellendi');
+              // 1. Supabase'den sil
+              const { error } = await supabase.from('yonetmelikler').delete().eq('id', id);
+              if (error) throw error;
               
-              setYonetmelikler(guncelYonetmelikler);
-              console.log('State güncellendi');
-              
-              // Listeyi yeniden yükle
-              await yonetmelikleriYukle();
-              console.log('Liste yeniden yüklendi');
+              // Not: Storage'dan silme işlemi için silinecek.dosyaUri kullanılabilir 
+              // ancak gerçek senaryoda bir Cloud Function tetiklemek daha güvenlidir.
               
               Alert.alert('Başarılı', 'Yönetmelik silindi.');
             } catch (error) {
@@ -91,6 +73,7 @@ export default function YonetmelikScreen({ navigation, user }) {
   };
 
   const formatBoyut = (boyut) => {
+    if (!boyut || isNaN(boyut)) return '0 KB';
     if (boyut < 1024 * 1024) {
       return `${(boyut / 1024).toFixed(2)} KB`;
     }
@@ -99,28 +82,29 @@ export default function YonetmelikScreen({ navigation, user }) {
 
   const dosyaAc = (yonetmelik) => {
     console.log('Dosya açılıyor - tur:', yonetmelik.tur);
-    console.log('Dosya açılıyor - dosyaUri:', yonetmelik.dosyaUri);
+    console.log('Dosya açılıyor - dosya_uri:', yonetmelik.dosya_uri);
     console.log('Dosya açılıyor - baslik:', yonetmelik.baslik);
-    console.log('Dosya açılıyor - dosyaAdi:', yonetmelik.dosyaAdi);
+    console.log('Dosya açılıyor - dosya_adi:', yonetmelik.dosya_adi);
     
     if (yonetmelik.tur === 'PDF') {
       navigation.navigate('PDFGoruntuleme', { 
-        dosyaUri: yonetmelik.dosyaUri,
+        dosyaUri: yonetmelik.dosya_uri,
         baslik: yonetmelik.baslik,
-        dosyaAdi: yonetmelik.dosyaAdi
+        dosyaAdi: yonetmelik.dosya_adi
       });
     } else if (yonetmelik.tur === 'Metin') {
       // Metin belgelerini ResimGoruntulemeScreen'e yönlendir
       navigation.navigate('ResimGoruntuleme', { 
-        imageUrl: yonetmelik.dosyaUri,
+        imageUrl: yonetmelik.dosya_uri,
         baslik: yonetmelik.baslik,
-        dosyaAdi: yonetmelik.dosyaAdi,
+        dosyaAdi: yonetmelik.dosya_adi,
         isTextDocument: true
       });
     } else {
       navigation.navigate('ResimGoruntuleme', { 
-        imageUrl: yonetmelik.dosyaUri,
-        baslik: yonetmelik.baslik
+        imageUrl: yonetmelik.dosya_uri,
+        baslik: yonetmelik.baslik,
+        dosyaAdi: yonetmelik.dosya_adi
       });
     }
   };
@@ -130,7 +114,7 @@ export default function YonetmelikScreen({ navigation, user }) {
       <ScrollView
         contentContainerStyle={styles.scrollContainer}
         refreshControl={
-          <RefreshControl refreshing={yukleniyor} onRefresh={yonetmelikleriYukle} />
+          <RefreshControl refreshing={yukleniyor} onRefresh={() => {}} />
         }
       >
         <View style={styles.header}>
@@ -158,50 +142,6 @@ export default function YonetmelikScreen({ navigation, user }) {
           <View style={styles.listContainer}>
             {yonetmelikler.map((yonetmelik) => (
               <View key={yonetmelik.id} style={styles.cardContainer}>
-                {user?.admin && (
-                  <View style={styles.sideDeleteButton}>
-                    <Pressable
-                      style={{
-                        backgroundColor: '#dc2626',
-                        width: 40,
-                        height: 40,
-                        borderRadius: 20,
-                        justifyContent: 'center',
-                        alignItems: 'center',
-                      }}
-                      onPress={async () => {
-                        try {
-                          console.log('=== DİREKT SİLME BAŞLATILDI ===');
-                          console.log('ID:', yonetmelik.id);
-                          
-                          // AsyncStorage'dan mevcut verileri al
-                          const mevcutVeriler = await AsyncStorage.getItem(YONETMELIK_KEY);
-                          const veriler = mevcutVeriler ? JSON.parse(mevcutVeriler) : [];
-                          console.log('Mevcut veriler sayısı:', veriler.length);
-                          
-                          // Filtrele
-                          const guncelVeriler = veriler.filter(v => v.id !== yonetmelik.id);
-                          console.log('Filtrelenmiş veriler sayısı:', guncelVeriler.length);
-                          
-                          // AsyncStorage'a kaydet
-                          await AsyncStorage.setItem(YONETMELIK_KEY, JSON.stringify(guncelVeriler));
-                          console.log('AsyncStorage güncellendi');
-                          
-                          // State güncelle
-                          setYonetmelikler(guncelVeriler);
-                          console.log('State güncellendi');
-                          
-                          alert('Başarıyla silindi!');
-                        } catch (error) {
-                          console.error('Silme hatası:', error);
-                          alert('Silme hatası: ' + error.message);
-                        }
-                      }}
-                    >
-                      <Text style={{ color: '#fff', fontSize: 12 }}>Sil</Text>
-                    </Pressable>
-                  </View>
-                )}
                 <Pressable style={styles.card} onPress={() => dosyaAc(yonetmelik)}>
                   <View style={styles.cardHeader}>
                     <View style={styles.cardTitleContainer}>
@@ -220,6 +160,15 @@ export default function YonetmelikScreen({ navigation, user }) {
                         {yonetmelik.baslik}
                       </Text>
                     </View>
+                    {user?.admin && (
+                      <TouchableOpacity 
+                        style={styles.deleteIconButton} 
+                        onPress={() => yonetmelikSil(yonetmelik.id)}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                      >
+                        <MaterialCommunityIcons name="trash-can-outline" size={22} color="#94a3b8" />
+                      </TouchableOpacity>
+                    )}
                   </View>
                   {yonetmelik.aciklama && (
                     <Text style={styles.aciklama} numberOfLines={3}>
@@ -229,15 +178,15 @@ export default function YonetmelikScreen({ navigation, user }) {
                   <View style={styles.cardInfo}>
                     <View style={styles.infoItem}>
                       <MaterialCommunityIcons name="file-outline" size={16} color="#64748b" />
-                      <Text style={styles.infoText}>{yonetmelik.dosyaAdi}</Text>
+                      <Text style={styles.infoText}>{yonetmelik.dosya_adi}</Text>
                     </View>
                     <View style={styles.infoItem}>
                       <MaterialCommunityIcons name="harddisk" size={16} color="#64748b" />
-                      <Text style={styles.infoText}>{formatBoyut(yonetmelik.dosyaBoyutu)}</Text>
+                      <Text style={styles.infoText}>{formatBoyut(yonetmelik.dosya_boyutu)}</Text>
                     </View>
                     <View style={styles.infoItem}>
                       <MaterialCommunityIcons name="clock" size={16} color="#64748b" />
-                      <Text style={styles.infoText}>{formatTarih(yonetmelik.eklenmeTarihi)}</Text>
+                      <Text style={styles.infoText}>{formatTarih(yonetmelik.eklenme_tarihi)}</Text>
                     </View>
                   </View>
                   <View style={styles.cardFooter}>
@@ -272,7 +221,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   title: {
-    fontSize: 24,
+    fontSize: getFontSize(24),
     fontWeight: '700',
     color: '#103d7d',
     flex: 1,
@@ -287,9 +236,9 @@ const styles = StyleSheet.create({
   },
   ekleButtonText: {
     color: '#fff',
-    fontWeight: '600',
+    fontWeight: '600', // Keep original fontWeight
     marginLeft: 6,
-    fontSize: 14,
+    fontSize: getFontSize(14),
   },
   emptyState: {
     alignItems: 'center',
@@ -297,14 +246,14 @@ const styles = StyleSheet.create({
     paddingVertical: 60,
   },
   emptyTitle: {
-    fontSize: 18,
+    fontSize: getFontSize(18),
     fontWeight: '600',
     color: '#64748b',
     marginTop: 16,
     textAlign: 'center',
   },
   emptySubtitle: {
-    fontSize: 14,
+    fontSize: getFontSize(14),
     color: '#94a3b8',
     marginTop: 8,
     textAlign: 'center',
@@ -333,18 +282,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  sideDeleteButtonInner: {
-    backgroundColor: '#dc2626',
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 6,
+  deleteIconButton: {
+    padding: 4,
+    marginLeft: 8,
   },
   cardTouchable: {
     padding: 16,

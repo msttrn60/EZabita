@@ -2,6 +2,7 @@
   "expo": {
     "name": "EZabita",
     "slug": "EZabita",
+    "privacy": "unlisted",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./uygulamalogo.png",
@@ -25,7 +26,8 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.mesut60.ezabita"
+      "package": "com.mesut60.ezabita",
+      "usesCleartextTraffic": true
     },
     "web": {
       "favicon": "./uygulamalogo.png",
@@ -33,8 +35,12 @@
     },
     "extra": {
       "eas": {
-        "projectId": "236d5239-5ccb-478c-a666-10cbca9076f9"
+        "projectId": "eb8da416-7fc5-4319-a678-ce453f76c590"
       }
-    }
+    },
+    "owner": "e-zabitaa",
+    "plugins": [
+      "expo-asset"
+    ]
   }
 }

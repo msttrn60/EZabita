@@ -1,0 +1,903 @@
+<USER_REQUEST>
+Research the following files in d:\E-Zabıta\EZabita\src\screens\ and report back:
+
+1. **MuhurlemeTutanagiScreen.js** - Find how province/district dropdowns and form inputs are structured
+2. **MuhurFekkiTutanagiScreen.js** - Same as above
+3. **MuhurAcmaTutanagiScreen.js** - Same as above
+4. **IhtarnameScreen.js** - Same as above
+5. **BelediyeUcretTarifesiScreen.js** - Same as above
+
+For each file report:
+- Whether KeyboardAvoidingView is used
+- How dropdowns are implemented (especially il/ilçe selection)
+- Whether dropdown lists have scroll capability (maxHeight + ScrollView)
+- The province/district data - is it imported from a shared file or defined inline?
+- Line numbers of key sections
+
+Also check if there's a shared utility or data file for Turkish provinces and districts anywhere in the project (search in src/utils/, src/config/, or root level).
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-06-19T01:49:14+03:00.
+</ADDITIONAL_METADATA>
+I'll start by examining all five files and searching for shared province/district data simultaneously.
+Created At: 2026-06-18T22:49:24Z
+Completed At: 2026-06-18T22:49:27Z
+File Path: `file:///d:/E-Zab%C4%B1ta/EZabita/src/screens/BelediyeUcretTarifesiScreen.js`
+Total Lines: 1207
+Total Bytes: 69606
+Showing lines 1 to 800
+The following code has been modified to include a line number before every line, in the format: <line_number>: <original_line>. Please note that any changes targeting the original code should remove the line number, colon, and leading space.
+1: import React, { useState, useEffect, memo, useRef, useCallback } from 'react';
+2: import { 
+3:   SafeAreaView, StyleSheet, Text, View, ScrollView, 
+4:   Pressable, Platform, Image,
+5:   TextInput, TouchableOpacity, Alert, ActivityIndicator 
+6: } from 'react-native';
+7: import { useFocusEffect } from '@react-navigation/native';
+8: import { Picker } from '@react-native-picker/picker';
+9: import { MaterialCommunityIcons } from '@expo/vector-icons';
+10: import * as Print from 'expo-print';
+11: import { supabase } from '../config/supabase';
+12: import { captureRef } from 'react-native-view-shot';
+13: import { Asset } from 'expo-asset'; // Asset yüklemek için
+14: import * as FileSystem from 'expo-file-system/legacy'; // SDK 54+ için legacy moduna geçildi
+15: 
+16: export function escapeHtml(value) { // Exported for potential reuse
+17:   return String(value ?? '')
+18:     .replace(/&/g, '&amp;')
+19:     .replace(/</g, '&lt;')
+20:     .replace(/>/g, '&gt;')
+21:     .replace(/"/g, '&quot;')
+22:     .replace(/'/g, '&#39;');
+23: }
+24: 
+25: export function valueOrDash(value) { // Exported for potential reuse
+26:   const text = String(value ?? '').trim();
+27:   return text ? text : '-';
+28: }
+29: 
+30: function buildRows(fields) {
+31:   return fields
+32:     .map(({ label, value, fullWidth = false }) => `
+33:       <tr>
+34:         <td class="label-cell${fullWidth ? ' full' : ''}">${escapeHtml(label)}</td>
+35:         <td class="value-cell${fullWidth ? ' full' : ''}">${escapeHtml(valueOrDash(value))}</td>
+36:       </tr>
+37:     `)
+38:     .join('');
+39: }
+40: 
+41: // Fonksiyonu doğrudan buraya taşıyarak undefined hatasını engelliyoruz
+42: export function buildPrintHtml(kayit) { // Exported for potential reuse
+43:   const detaylar = kayit?.detaylar || {};
+44:   const kisiTuru = kayit?.kisiTuru || detaylar.kisiTuru || '';
+45:   const seciliMadde = kayit?.seciliMadde || detaylar.seciliMadde || '';
+46:   const currentYear = new Date().getFullYear();
+47:   const currentDate = new Date().toLocaleDateString('tr-TR');
+48:   const zabita = [1, 2].filter((index) => {
+49:     return detaylar[`zabita${index}_ad`] || detaylar[`zabita${index}_rutbe`] || detaylar[`zabita${index}_sicil`] || detaylar[`zabita${index}_birim`];
+50:   });
+51: 
+52:   const selectedMaddeler = [
+53:     { label: 'S - 14 Mühür Bedeli', key: 'muhurBedeli' },
+54:     { label: 'S - 15 Mühür Zayii Bedeli', key: 'muhurZayi' },
+55:     { label: 'S - 16 İşyeri Açma ve Çalışma Ruhsatlarına tabi işletmelerin Kontrol denetim ve tespit bedeli', key: 'isyeriAcma' },
+56:     { label: 'S - 19 Seyyar Satıcılara ve İşletmelere ait işgale konu ürünlerin kaldırılması ve nakliye bedeli', key: 'seyyarSatici' },
+57:     { label: 'T - 3 Mesafe Ölçüm Bedeli', key: 'mesafeOlcum' },
+58:   ];
+59: 
+60:   const printableRows = [
+61:     { label: 'Kişi Türü', value: kisiTuru === 'gercek' ? 'Gerçek Kişi' : kisiTuru === 'tuzel' ? 'Tüzel Kişi' : '-' },
+62:     { label: 'Adı, Soyadı / Ünvanı', value: kayit?.adiSoyadi || detaylar.adiSoyadi },
+63:     { label: 'Ev Adresi', value: detaylar.evAdresi },
+64:     { label: 'İş Adresi', value: detaylar.isAdresi },
+65:     { label: 'Baba Adı', value: detaylar.babaAdi },
+66:     { label: 'Doğum Yeri', value: detaylar.dogumYeri },
+67:     { label: 'Doğum Tarihi', value: detaylar.dogumTarihi },
+68:     { label: 'T.C. Kimlik No', value: kayit?.tcNo || detaylar.tcNo },
+69:     { label: 'İl', value: detaylar.il },
+70:     { label: 'İlçe', value: detaylar.ilce },
+71:     { label: 'Mahalle', value: detaylar.mahalle },
+72:     { label: 'Vergi Dairesi', value: detaylar.vergiDairesi },
+73:     { label: 'Vergi No', value: detaylar.vergiNo },
+74:     { label: 'Faaliyet Konusu', value: detaylar.faaliyet },
+75:     { label: 'Telefon', value: detaylar.tel },
+76:     { label: 'Tahakkuk Maddesi', value: seciliMadde },
+77:     { label: 'Açıklama', value: detaylar.aciklama },
+78:   ];
+79: 
+80:   const zabitaRows = zabita
+81:     .map((index) => {
+82:       const ad = detaylar[`zabita${index}_ad`] || '-';
+83:       const rutbe = detaylar[`zabita${index}_rutbe`] || '-';
+84:       const sicil = detaylar[`zabita${index}_sicil`] || '-';
+85:       const birim = detaylar[`zabita${index}_birim`] || 'Zabıta Müdürlüğü';
+86: 
+87:       return `
+88:         <tr>
+89:           <td>${escapeHtml(ad)}</td>
+90:           <td>${escapeHtml(rutbe)}</td>
+91:           <td>${escapeHtml(sicil)}</td>
+92:           <td>${escapeHtml(birim)}</td>
+93:           <td></td> <!-- İmza hanesi -->
+94:         </tr>
+95:       `;
+96:     })
+97:     .join('');
+98: 
+99:   const selectedMaddelerHtml = selectedMaddeler
+100:     .map((item) => {
+101:       const checked = seciliMadde === item.key ? 'selected' : '';
+102:       return `
+103:         <tr>
+104:           <td class="item-label">${escapeHtml(item.label)}</td>
+105:           <td class="checkbox-cell">
+106:             <div class="checkbox ${checked}">${seciliMadde === item.key ? '✓' : ''}</div>
+107:           </td>
+108:         </tr>
+109:       `;
+110:     })
+111:     .join('');
+112: 
+113:   return `
+114:     <!DOCTYPE html>
+115:     <html>
+116:     <head>
+117:       <meta charset="utf-8" />
+118:       <meta name="viewport" content="width=device-width, initial-scale=1" />
+119:       <style>
+120:         @page { size: A4 portrait; margin: 3mm; } /* Kenar boşlukları daha da azaltıldı */
+121:         * { box-sizing: border-box; }
+122:         body { font-family: Arial, sans-serif; margin: 0; padding: 0; color: #000; background: #fff; font-size: 8px; } /* Font boyutu daha da azaltıldı */
+123:         .sheet { width: 100%; border: 1.5px solid #000; padding: 8px; }
+124:         .header-logo { max-width: 50px; max-height: 50px; margin: 0 auto; display: block; } /* Logo stili */
+125:         .header-left { width: 20%; text-align: center; } /* Logo için hizalama */
+126:         .header-row { display: flex; align-items: center; padding-bottom: 8px; border-bottom: 1px solid #000; } /* Padding azaltıldı */
+127:         .header-left, .header-right { width: 20%; }
+128:         .header-center { width: 60%; text-align: center; font-weight: bold; }
+129:         .header-center div { font-size: 12px; line-height: 1.1; } /* Font boyutu ve satır yüksekliği azaltıldı */
+130:         .seri { text-align: right; font-weight: bold; padding-top: 6px; } /* Padding azaltıldı */
+131:         .section-title { background: #f2f2f2; text-align: center; font-weight: bold; padding: 3px; border-top: 1px solid #000; border-bottom: 1px solid #000; margin: 6px 0; } /* Padding ve margin azaltıldı */
+132:         table.form { width: 100%; border-collapse: collapse; margin-bottom: 4px; table-layout: fixed; border: 1.5px solid #000; } /* Margin azaltıldı ve kaymaları önlemek için fixed yapıldı */
+133:         table.form td, table.form th { border: 1px solid #000; padding: 2px 4px; vertical-align: top; } /* Padding azaltıldı */
+134:         .label-cell { font-weight: bold; background: #fafafa; font-size: 9px; }
+135:         .value-cell { background: #fff; font-size: 10px; }
+136:         .item-label { width: 90%; }
+137:         .checkbox-cell { width: 10%; text-align: center; }
+138:         .checkbox { width: 16px; height: 16px; border: 1px solid #000; margin: 0 auto; line-height: 16px; font-size: 12px; display: inline-block; vertical-align: middle; } /* Boyut ve font düzenlendi */
+139:         .checkbox.selected { background: #e9e9ff; }
+140:         .note { padding: 4px 0; line-height: 1.3; font-size: 9px; } /* Padding ve satır yüksekliği azaltıldı */
+141:         .signature { display: grid; grid-template-columns: 1.2fr 2.8fr; border-top: 1px solid #000; border-bottom: 1px solid #000; margin-top: 8px; } /* Margin azaltıldı */
+142:         .signature-left { border-right: 1px solid #000; min-height: 60px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px; font-size: 9px; } /* Min-height, padding ve font azaltıldı */
+143:         .signature-right .head { background: #f2f2f2; border-bottom: 1px solid #000; text-align: center; font-weight: bold; padding: 3px; } /* Padding azaltıldı */
+144:         .signature-right .body { min-height: 40px; padding: 4px; } /* Min-height ve padding azaltıldı */
+145:         .signer-table { width: 100%; border-collapse: collapse; margin-top: 8px; } /* Margin azaltıldı */
+146:         .signer-table th, .signer-table td { border: 1px solid #000; padding: 3px 5px; } /* Padding azaltıldı */
+147:         .signer-table { width: 100%; border-collapse: collapse; margin-top: 8px; table-layout: fixed; }
+148:         .signer-table th, .signer-table td { border: 1px solid #000; padding: 3px 5px; font-size: 9px; }
+149:         .signer-table th { background: #f2f2f2; font-size: 10px; }
+150:         .signer-table th:nth-child(1) { width: 25%; } /* Adı Soyadı */
+151:         .signer-table th:nth-child(2) { width: 20%; } /* Rütbesi */
+152:         .signer-table th:nth-child(3) { width: 15%; } /* Sicil */
+153:         .signer-table th:nth-child(4) { width: 25%; } /* Birimi */
+154:         .signer-table th:nth-child(5) { width: 15%; } /* İmza */
+155:         .legal { padding: 8px 0; line-height: 1.3; font-size: 8px; } /* Padding, satır yüksekliği ve font azaltıldı */
+156:         .print-meta { display: flex; justify-content: space-between; margin-top: 4px; font-size: 8px; } /* Font azaltıldı */
+157:       </style>
+158:     </head>
+159:     <body>
+160:       <div class="sheet">
+161:         <div class="header-row">
+162:           <div class="header-left">
+163:             <!-- Logo buraya eklenecek -->
+164:             ${detaylar.logoBase64 ? `<img src="${detaylar.logoBase64}" class="header-logo" />` : ''}
+165:           </div>
+166:           <div class="header-center">
+167:             <div>T.C.</div>
+168:             <div>MUDANYA BELEDİYE BAŞKANLIĞI</div>
+169:             <div>ZABITA MÜDÜRLÜĞÜ</div>
+170:           </div>
+171:           <div class="header-right seri">Seri No: ${escapeHtml(kayit?.seriNo || '-')}</div>
+172:         </div>
+173: 
+174:         <table class="form">
+175:           <colgroup>
+176:             <col style="width: 16.6%;">
+177:             <col style="width: 16.6%;">
+178:             <col style="width: 16.6%;">
+179:             <col style="width: 16.6%;">
+180:             <col style="width: 16.6%;">
+181:             <col style="width: 17.0%;">
+182:           </colgroup>
+183:           <tr>
+184:             <td colspan="3" style="width: 50%; background: #DAEEF3; padding: 6px 15px; vertical-align: middle;">
+185:               <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+186:                 <span style="font-weight: bold; font-size: 11px;">Gerçek Kişi</span>
+187:                 <div class="checkbox" style="background: #fff; text-align: center;">${kisiTuru === 'gercek' ? '✓' : ''}</div>
+188:               </div>
+189:             </td>
+190:             <td colspan="3" style="width: 50%; background: #FDE9D9; padding: 6px 15px; vertical-align: middle;">
+191:               <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+192:                 <span style="font-weight: bold; font-size: 11px;">Tüzel Kişi</span>
+193:                 <div class="checkbox" style="background: #fff; text-align: center;">${kisiTuru === 'tuzel' ? '✓' : ''}</div>
+194:               </div>
+195:             </td>
+196:           </tr>
+197:         </table>
+198: 
+199:         <div class="section-title">Belediye Ücret Tarifesi Bildirim Tebliği</div>
+200: 
+201:         <table class="form">
+202:           <colgroup>
+203:             <col style="width: 16.6%;">
+204:             <col style="width: 16.6%;">
+205:             <col style="width: 16.6%;">
+206:             <col style="width: 16.6%;">
+207:             <col style="width: 16.6%;">
+208:             <col style="width: 17.0%;">
+209:           </colgroup>
+210:           <tr>
+211:             <td colspan="2" class="label-cell">Adı, Soyadı / Ünvanı</td>
+212:             <td colspan="4" class="value-cell">${escapeHtml(valueOrDash(detaylar.adiSoyadi || kayit?.adiSoyadi))}</td>
+213:           </tr>
+214:           <tr>
+215:             <td colspan="2" class="label-cell" style="vertical-align: middle;">Adresi</td>
+216:             <td colspan="4" style="padding: 0;">
+217:               <table style="width:100%; height: 100%; border-collapse: collapse; border: none; table-layout: fixed;">
+218:                 <tr>
+219:                   <td style="width: 20%; border: none; border-bottom: 1px solid #000; border-right: 1px solid #000; font-weight: bold; background: #fafafa; font-size: 8px; padding: 4px 6px;">Ev</td>
+220:                   <td style="border: none; border-bottom: 1px solid #000; font-size: 10px; padding: 4px 6px;">${escapeHtml(valueOrDash(detaylar.evAdresi))}</td>
+221:                 </tr>
+222:                 <tr>
+223:                   <td style="width: 20%; border: none; border-right: 1px solid #000; font-weight: bold; background: #fafafa; font-size: 8px; padding: 4px 6px;">İş</td>
+224:                   <td style="border: none; font-size: 10px; padding: 4px 6px;">${escapeHtml(valueOrDash(detaylar.isAdresi))}</td>
+225:                 </tr>
+226:               </table>
+227:             </td>
+228:           </tr>
+229:           <tr>
+230:             <td colspan="2" style="width: 33.3%; padding: 4px 6px;">
+231:               <div style="font-weight: bold; font-size: 8px; color: #555; margin-bottom: 2px;">Baba Adı</div>
+232:               <div style="font-size: 10px;">${escapeHtml(valueOrDash(detaylar.babaAdi))}</div>
+233:             </td>
+234:             <td colspan="2" style="width: 33.3%; padding: 4px 6px;">
+235:               <div style="font-weight: bold; font-size: 8px; color: #555; margin-bottom: 2px;">Doğum Yeri</div>
+236:               <div style="font-size: 10px;">${escapeHtml(valueOrDash(detaylar.dogumYeri))}</div>
+237:             </td>
+238:             <td colspan="2" style="width: 33.4%; padding: 4px 6px;">
+239:               <div style="font-weight: bold; font-size: 8px; color: #555; margin-bottom: 2px;">Doğum Tarihi</div>
+240:               <div style="font-size: 10px;">${escapeHtml(valueOrDash(detaylar.dogumTarihi))}</div>
+241:             </td>
+242:           </tr>
+243:           <tr>
+244:             <td class="label-cell" style="width: 20%; background: #f2f2f2; vertical-align: middle;">Nüfusa Kayıtlı Olduğu</td>
+245:             <td colspan="5" style="padding: 0;">
+246:               <table style="width:100%; height: 100%; border-collapse: collapse; border: none; table-layout: fixed;">
+247:                 <tr>
+248:                   <td style="border:none; border-right: 1px solid #000; width: 30%; padding: 2px 4px;">
+249:                     <div style="font-size: 6px; font-weight: bold; color: #667781;">İl</div>
+250:                     ${escapeHtml(valueOrDash(detaylar.il))}
+251:                   </td>
+252:                   <td style="border:none; border-right: 1px solid #000; width: 30%; padding: 2px 4px;">
+253:                     <div style="font-size: 6px; font-weight: bold; color: #667781;">İlçe</div>
+254:                     ${escapeHtml(valueOrDash(detaylar.ilce))}
+255:                   </td>
+256:                   <td style="border:none; width: 40%; padding: 2px 4px;">
+257:                     <div style="font-size: 6px; font-weight: bold; color: #667781;">Mahalle / Köy</div>
+258:                     ${escapeHtml(valueOrDash(detaylar.mahalle))}
+259:                   </td>
+260:                 </tr>
+261:               </table>
+262:             </td>
+263:           </tr>
+264:           <tr>
+265:             <td colspan="3" style="width: 50%; padding: 4px 6px;">
+266:               <div style="font-weight: bold; font-size: 8px; color: #555; margin-bottom: 2px;">T.C. Kimlik No</div>
+267:               <div style="font-size: 10px;">${escapeHtml(valueOrDash(detaylar.tcNo || kayit?.tcNo))}</div>
+268:             </td>
+269:             <td colspan="3" style="width: 50%; padding: 4px 6px;">
+270:               <div style="font-weight: bold; font-size: 8px; color: #555; margin-bottom: 2px;">Vergi Dairesi / No</div>
+271:               <div style="font-size: 10px;">${escapeHtml(valueOrDash(detaylar.vergiDairesi))} / ${escapeHtml(valueOrDash(detaylar.vergiNo))}</div>
+272:             </td>
+273:           </tr>
+274:           <tr>
+275:             <td colspan="3" style="width: 50%; padding: 4px 6px;">
+276:               <div style="font-weight: bold; font-size: 8px; color: #555; margin-bottom: 2px;">Faaliyet Konusu</div>
+277:               <div style="font-size: 10px;">${escapeHtml(valueOrDash(detaylar.faaliyet))}</div>
+278:             </td>
+279:             <td colspan="3" style="width: 50%; padding: 4px 6px;">
+280:               <div style="font-weight: bold; font-size: 8px; color: #555; margin-bottom: 2px;">Telefon</div>
+281:               <div style="font-size: 10px;">${escapeHtml(valueOrDash(detaylar.tel))}</div>
+282:             </td>
+283:           </tr>
+284:         </table>
+285: 
+286:         <div class="section-title">Tahakkuk Edilecek Maddeler</div>
+287:         <table class="form">
+288:           ${selectedMaddelerHtml}
+289:         </table>
+290: 
+291:         <div class="note">
+292:           Kişinin huzurunda/gıyabında hazırlanan işbu tutanak yukarıda açık bilgileri belirtilen şahsa/tüzel kişiye ${currentDate} tarihinde aşağıda isimleri sıralanan Belediye Zabıta görevlileri tarafından tebliğ edilmiştir.
+293:         </div>
+294: 
+295:         <div class="signature">
+296:           <div class="signature-left">Tahakkuk İşlemi yapılacak Şahsın/Tüzel Kişinin İmzası</div>
+297:           <div class="signature-right">
+298:             <div class="head">Açıklama</div>
+299:             <div class="body">${escapeHtml(valueOrDash(detaylar.aciklama))}</div>
+300:           </div>
+301:         </div>
+302: 
+303:         <div class="section-title">İşlemi Yapan Belediye Zabıta Görevlileri</div>
+304:         <table class="signer-table">
+305:           <thead>
+306:             <tr>
+307:               <th>Adı Soyadı</th>
+308:               <th>Rütbesi</th>
+309:               <th>Sicil</th>
+310:               <th>Birimi</th>
+311:               <th>İmza</th>
+312:             </tr>
+313:           </thead>
+314:           <tbody>
+315:             ${zabitaRows || '<tr><td colspan="2">-</td></tr>'}
+316:           </tbody>
+317:         </table>
+318: 
+319:         <div class="section-title">Tebligat Metni</div>
+320:         <div class="legal">
+321:           <div>2464 sayılı Belediye Gelirleri Kanununun ilgili maddelerine istinaden hazırlanan ve Belediye Meclisinin almış olduğu kararı ile yürürlüğe giren ${currentYear} yılı Ücret Tarifesi uyarınca; yukarıda/ekte işaretli ücret tarifesinde yer alan kalemler hakkında Mudanya Belediyesi Gelirler Müdürlüğü tarafından tarafınıza tarh ve tahakkuk işlemleri yapılacaktır.</div>
+322:           <div>Tahakkuk ettirilen tutarların, tebliğ tarihinden itibaren yasal süre içerisinde Belediyemiz veznelerine ödenmesi gerekmektedir.</div>
+323:           <div>Süresi içerisinde ödenmeyen alacaklar hakkında 6183 sayılı Amme Alacaklarının Tahsil Usulü Hakkında Kanun hükümleri uygulanacaktır.</div>
+324:         </div>
+325: 
+326:         <div class="print-meta">
+327:           <div><strong>Adı Soyadı:</strong> ${escapeHtml(valueOrDash(kayit?.adiSoyadi || detaylar.adiSoyadi))}</div>
+328:           <div><strong>Tarih:</strong> ${escapeHtml(valueOrDash(kayit?.tarih || new Date().toLocaleDateString('tr-TR')))}</div>
+329:         </div>
+330:       </div>
+331:     </body>
+332:     </html>
+333:   `;
+334: }
+335: 
+336: const ChoiceDropdown = memo(({ label, value, placeholder, options, onChange, disabled = false }) => {
+337:   const [open, setOpen] = useState(false);
+338: 
+339:   return (
+340:     <View style={styles.dropdownGroup}>
+341:       <Text style={styles.microLabel}>{label}</Text>
+342:       <Pressable
+343:         style={[styles.dropdownButton, disabled && styles.dropdownButtonDisabled]}
+344:         onPress={() => {
+345:           if (!disabled) {
+346:             setOpen((prev) => !prev);
+347:           }
+348:         }}
+349:       >
+350:         <Text style={[styles.dropdownButtonText, !value && styles.dropdownPlaceholder]}>
+351:           {value || placeholder}
+352:         </Text>
+353:         <MaterialCommunityIcons name={open ? 'chevron-up' : 'chevron-down'} size={20} color="#103d7d" />
+354:       </Pressable>
+355: 
+356:       {open ? (
+357:         <View style={styles.dropdownList}>
+358:           <ScrollView nestedScrollEnabled style={styles.dropdownScroll}>
+359:             {options.map((option, index) => (
+360:               <Pressable
+361:                 key={`${option}-${index}`}
+362:                 style={styles.dropdownItem}
+363:                 onPress={() => {
+364:                   onChange(option);
+365:                   setOpen(false);
+366:                 }}
+367:               >
+368:                 <Text style={[styles.dropdownItemText, value === option && styles.dropdownItemSelectedText]}>{option}</Text>
+369:               </Pressable>
+370:             ))}
+371:           </ScrollView>
+372:         </View>
+373:       ) : null}
+374:     </View>
+375:   );
+376: });
+377: 
+378: const BelediyeUcretTarifesiScreen = ({ navigation, user, route }) => {
+379:   const [seriNo, setSeriNo] = useState('');
+380:   const [form, setForm] = useState({
+381:     adiSoyadi: '', evAdresi: '', isAdresi: '', babaAdi: '', dogumYeri: '', dogumTarihi: '',
+382:     il: '', ilce: '', mahalle: '', tcNo: '', vergiNo: '', vergiDairesi: '', faaliyet: '', tel: '', aciklama: '',
+383:     muhurBedeli: '', muhurZayi: '', isyeriAcma: '', seyyarSatici: '', mesafeOlcum: '',
+384:     zabita1_ad: '', zabita1_rutbe: '', zabita1_sicil: '', zabita1_birim: '',
+385:     zabita2_ad: '', zabita2_rutbe: '', zabita2_sicil: '', zabita2_birim: '',
+386:   });
+387: 
+388:   const [kisiTuru, setKisiTuru] = useState(null);
+389:   const [seciliMadde, setSeciliMadde] = useState(null);
+390:   const [isSubmitted, setIsSubmitted] = useState(false);
+391:   const [logoBase64, setLogoBase64] = useState(null); // Logo Base64 state'i
+392:   const [yukleniyor, setYukleniyor] = useState(false);
+393:   const formRef = useRef();
+394:   const { recordToEdit } = route.params || {}; // Düzenlenecek kayıt
+395: 
+396:   // En son kaydedilen seri no'yu getir
+397:   const sonSeriNoGetir = useCallback(async () => {
+398:     try {
+399:       const currentYear = new Date().getFullYear();
+400:       const prefix = `${currentYear}/`;
+401:       const { data, error } = await supabase
+402:         .from('tutanaklar')
+403:         .select('seri_no')
+404:         .eq('turu', 'Belediye Ücret Tarifesi');
+405: 
+406:       if (error) throw error;
+407: 
+408:       let nextSequence = 1;
+409:       if (data && data.length > 0) {
+410:         const sequences = data
+411:           .map(doc => doc.seri_no)
+412:           .filter(no => typeof no === 'string' && no.startsWith(prefix))
+413:           .map(no => parseInt(no.split('/')[1]) || 0);
+414: 
+415:         if (sequences.length > 0) {
+416:           nextSequence = Math.max(...sequences) + 1;
+417:         }
+418:       }
+419: 
+420:       const formattedNo = `${prefix}${nextSequence.toString().padStart(6, '0')}`;
+421:       setSeriNo(formattedNo);
+422:     } catch (error) {
+423:       console.error("Seri no yükleme hatası:", error);
+424:       Alert.alert("Hata", "Seri no yüklenirken bir hata oluştu: " + error.message);
+425:     }
+426:   }, []);
+427: 
+428:   // Logo'yu Base64'e dönüştür
+429:   useEffect(() => {
+430:     const loadLogo = async () => {
+431:       try {
+432:         const asset = Asset.fromModule(require('../../mudanyabelediyelogo.png'));
+433:         await asset.downloadAsync();
+434:         const base64 = await FileSystem.readAsStringAsync(asset.localUri || asset.uri, {
+435:           encoding: 'base64',
+436:         });
+437:         setLogoBase64(`data:${asset.type};base64,${base64}`);
+438:       } catch (error) {
+439:         console.error("Logo yüklenirken hata oluştu:", error);
+440:       }
+441:     };
+442:     loadLogo();
+443:   }, []);
+444: 
+445:   // Ekran her odaklandığında (açıldığında veya geri dönüldüğünde) seri no ve formu tazele
+446:   useFocusEffect(
+447:     useCallback(() => {
+448:       if (recordToEdit) {
+449:         // Mevcut kaydı düzenleme
+450:         setSeriNo(recordToEdit.seri_no);
+451:         setKisiTuru(recordToEdit.detaylar?.kisiTuru || null);
+452:         setSeciliMadde(recordToEdit.detaylar?.seciliMadde || null);
+453:         setForm({
+454:           adiSoyadi: recordToEdit.adi_soyadi || recordToEdit.detaylar?.adiSoyadi || '',
+455:           evAdresi: recordToEdit.detaylar?.evAdresi || '',
+456:           isAdresi: recordToEdit.detaylar?.isAdresi || '',
+457:           babaAdi: recordToEdit.detaylar?.babaAdi || '',
+458:           dogumYeri: recordToEdit.detaylar?.dogumYeri || '',
+459:           dogumTarihi: recordToEdit.detaylar?.dogumTarihi || '',
+460:           il: recordToEdit.detaylar?.il || '',
+461:           ilce: recordToEdit.detaylar?.ilce || '',
+462:           mahalle: recordToEdit.detaylar?.mahalle || '',
+463:           tcNo: recordToEdit.detaylar?.tcNo || '',
+464:           vergiNo: recordToEdit.detaylar?.vergiNo || '',
+465:           vergiDairesi: recordToEdit.detaylar?.vergiDairesi || '',
+466:           faaliyet: recordToEdit.detaylar?.faaliyet || '',
+467:           tel: recordToEdit.detaylar?.tel || '',
+468:           aciklama: recordToEdit.detaylar?.aciklama || '',
+469:           muhurBedeli: recordToEdit.detaylar?.muhurBedeli || '',
+470:           muhurZayi: recordToEdit.detaylar?.muhurZayi || '',
+471:           isyeriAcma: recordToEdit.detaylar?.isyeriAcma || '',
+472:           seyyarSatici: recordToEdit.detaylar?.seyyarSatici || '',
+473:           mesafeOlcum: recordToEdit.detaylar?.mesafeOlcum || '',
+474:           zabita1_ad: recordToEdit.detaylar?.zabita1_ad || user?.firstName + ' ' + user?.lastName || '',
+475:           zabita1_rutbe: recordToEdit.detaylar?.zabita1_rutbe || user?.rank || '',
+476:           zabita1_sicil: recordToEdit.detaylar?.zabita1_sicil || user?.sicil || '',
+477:           zabita1_birim: recordToEdit.detaylar?.zabita1_birim || 'Zabıta Müdürlüğü',
+478:           zabita2_ad: recordToEdit.detaylar?.zabita2_ad || '',
+479:           zabita2_rutbe: recordToEdit.detaylar?.zabita2_rutbe || '',
+480:           zabita2_sicil: recordToEdit.detaylar?.zabita2_sicil || '',
+481:           zabita2_birim: recordToEdit.detaylar?.zabita2_birim || 'Zabıta Müdürlüğü',
+482:         });
+483:       } else {
+484:         // Yeni kayıt oluşturma
+485:         sonSeriNoGetir();
+486:         setForm({
+487:           adiSoyadi: '', evAdresi: '', isAdresi: '', babaAdi: '', dogumYeri: '', dogumTarihi: '',
+488:           il: '', ilce: '', mahalle: '', tcNo: '', vergiNo: '', vergiDairesi: '', faaliyet: '', tel: '', aciklama: '',
+489:           muhurBedeli: '', muhurZayi: '', isyeriAcma: '', seyyarSatici: '', mesafeOlcum: '',
+490:           zabita1_ad: user?.firstName + ' ' + user?.lastName || '',
+491:           zabita1_rutbe: user?.rank || '', zabita1_sicil: user?.sicil || '', zabita1_birim: 'Zabıta Müdürlüğü',
+492:           zabita2_ad: '', zabita2_rutbe: '', zabita2_sicil: '', zabita2_birim: 'Zabıta Müdürlüğü',
+493:         });
+494:         setKisiTuru(null);
+495:         setSeciliMadde(null);
+496:       }
+497:       setIsSubmitted(false);
+498:     }, [sonSeriNoGetir, user, recordToEdit])
+499:   );
+500: 
+501:   // Türkiye'deki 81 il
+502:   const iller = [
+503:     'Bursa', 'Adana', 'Adıyaman', 'Afyonkarahisar', 'Ağrı', 'Amasya', 'Ankara', 'Antalya', 'Artvin',
+504:     'Aydın', 'Balıkesir', 'Bartın', 'Batman', 'Bayburt', 'Bilecik', 'Bingöl', 'Bitlis',
+505:     'Bolu', 'Burdur', 'Çanakkale', 'Çankırı', 'Çorum', 'Denizli', 'Diyarbakır',
+506:     'Düzce', 'Edirne', 'Elazığ', 'Erzincan', 'Erzurum', 'Eskişehir', 'Gaziantep', 'Giresun',
+507:     'Gümüşhane', 'Hakkari', 'Hatay', 'Iğdır', 'Isparta', 'İstanbul', 'İzmir', 'Kahramanmaraş',
+508:     'Karabük', 'Karaman', 'Kars', 'Kastamonu', 'Kayseri', 'Kırıkkale', 'Kırklareli', 'Kırşehir', 'Kocaeli',
+509:     'Konya', 'Kütahya', 'Malatya', 'Manisa', 'Mardin', 'Mersin', 'Muğla', 'Muş', 'Nevşehir',
+510:     'Niğde', 'Ordu', 'Osmaniye', 'Rize', 'Sakarya', 'Samsun', 'Siirt', 'Sinop', 'Sivas',
+511:     'Şanlıurfa', 'Şırnak', 'Tekirdağ', 'Tokat', 'Trabzon', 'Tunceli', 'Uşak', 'Van',
+512:     'Yalova', 'Yozgat', 'Zonguldak', 'Aksaray', 'Bayburt', 'Karaman', 'Kırıkkale', 'Batman',
+513:     'Şırnak', 'Bartın', 'Ardahan', 'Iğdır', 'Erzincan', 'Kahramanmaraş', 'Karabük', 'Kilis', 'Osmaniye', 'Düzce'
+514:   ];
+515: 
+516:   // Türkiye'deki ilçeler (ana ilçeler)
+517:   const ilceler = {
+518:     'Bursa': ['Osmangazi', 'Nilüfer', 'Yıldırım', 'İnegöl', 'Mustafakemalpaşa', 'Gemlik', 'Karacabey', 'Kestel', 'Gürsu', 'Nilüfer', 'Mudanya', 'Orhangazi', 'Yenişehir', 'İznik', 'Orhaneli'],
+519:     'Adana': ['Seyhan', 'Çukurova', 'Yüreğir', 'Sarıçam', 'Karaisalı', 'Pozantı', 'Yumurtalık', 'Tarsus', 'Ceyhan', 'İmamoğlu', 'Karataş', 'Kozan', 'Feke', 'Saimbeyli'],
+520:     'Adıyaman': ['Merkez', 'Besni', 'Çelikhan', 'Gerger', 'Gölbaşı', 'Kahta', 'Samsat', 'Sincik', 'Tut'],
+521:     'Afyonkarahisar': ['Merkez', 'Bolvadin', 'Çay', 'Dazkırı', 'Dinar', 'Emirdağ', 'Evciler', 'Hocalar', 'İhsaniye', 'İscehisar', 'Kızılören', 'Sandıklı', 'Sinanpaşa', 'Sultandağı', 'Şuhut'],
+522:     'Ağrı': ['Merkez', 'Diyadin', 'Doğubayazıt', 'Eleşkirt', 'Hamur', 'Patnos', 'Taşlıçay', 'Tutak'],
+523:     'Amasya': ['Merkez', 'Göynücek', 'Gümüşhacıköy', 'Hamamözü', 'Merzifon', 'Suluova', 'Taşova'],
+524:     'Ankara': ['Çankaya', 'Keçiören', 'Yenimahalle', 'Mamak', 'Sincan', 'Altındağ', 'Etimesgut', 'Pursaklar', 'Polatlı', 'Gölbaşı', 'Beypazarı', 'Haymana', 'Şereflikoçhisar', 'Kızılcahamam', 'Kazan', 'Akyurt', 'Çubuk', 'Elmadağ', 'Nallıhan', 'Bala'],
+525:     'Antalya': ['Muratpaşa', 'Konyaaltı', 'Kepez', 'Aksu', 'Döşemealtı', 'Manavgat', 'Alanya', 'Serik', 'Kumluca', 'Finike', 'Kaş', 'Demre', 'Elmalı', 'Korkuteli', 'Gündoğmuş', 'İbradı', 'Kemer'],
+526:     'Artvin': ['Merkez', 'Ardanuç', 'Arhavi', 'Borçka', 'Hopa', 'Murgul', 'Şavşat', 'Yusufeli'],
+527:     'Aydın': ['Merkez', 'Bozdoğan', 'Buharkent', 'Çine', 'Didim', 'Efeler', 'Germencik', 'İncirliova', 'Karacasu', 'Karpuzlu', 'Koçarlı', 'Köşk', 'Kuşadası', 'Kuyucak', 'Nazilli', 'Söke', 'Sultanhisar', 'Yenipazar', 'Yeniköy'],
+528:     'Balıkesir': ['Merkez', 'Altıeylül', 'Ayvalık', 'Balya', 'Bandırma', 'Bigadiç', 'Burhaniye', 'Dursunbey', 'Edremit', 'Erdek', 'Gömeç', 'Gönen', 'Havran', 'İvrindi', 'Karesi', 'Kepsut', 'Manyas', 'Marmara', 'Savaştepe', 'Susurluk'],
+529:     'Bartın': ['Merkez', 'Amasra', 'Kurucaşile', 'Ulus'],
+530:     'Batman': ['Merkez', 'Beşiri', 'Gercüş', 'Hasankeyf', 'Kozluk', 'Sason'],
+531:     'Bayburt': ['Merkez', 'Aydıntepe', 'Demirözü'],
+532:     'Bilecik': ['Merkez', 'Bozüyük', 'Gölpazarı', 'İnhisar', 'Osmaneli', 'Pazaryeri', 'Söğüt', 'Yenipazar'],
+533:     'Bingöl': ['Merkez', 'Adaklı', 'Genç', 'Karlıova', 'Kiğı', 'Solhan', 'Yayladere', 'Yedisu'],
+534:     'Bitlis': ['Merkez', 'Adilcevaz', 'Ahlat', 'Güroymak', 'Hizan', 'Mutki', 'Tatvan'],
+535:     'Bolu': ['Merkez', 'Dörtdivan', 'Gerede', 'Göynük', 'Kıbrıscık', 'Mengen', 'Mudurnu', 'Seben', 'Yeniçağa'],
+536:     'Burdur': ['Merkez', 'Ağlasun', 'Altınyayla', 'Bucak', 'Çavdır', 'Çeltikçi', 'Gölhisar', 'Karamanlı', 'Kemer', 'Tefenni', 'Yeşilova'],
+537:     'Çanakkale': ['Merkez', 'Ayvacık', 'Bayramiç', 'Biga', 'Bozcaada', 'Çan', 'Eceabat', 'Ezine', 'Gelibolu', 'Gökçeada', 'Lapseki', 'Yenice'],
+538:     'Çankırı': ['Merkez', 'Atkaracalar', 'Bayramören', 'Çerkeş', 'Eldivan', 'Ilgaz', 'Kızılırmak', 'Korgun', 'Kurşunlu', 'Orta', 'Şabanözü', 'Yapraklı'],
+539:     'Çorum': ['Merkez', 'Alaca', 'Bayat', 'Boğazkale', 'Dodurga', 'İskilip', 'Kargı', 'Laçin', 'Mecitözü', 'Oğuzlar', 'Ortaköy', 'Osmancık', 'Sungurlu', 'Uğurludağ'],
+540:     'Denizli': ['Merkez', 'Acıpayam', 'Babadağ', 'Baklan', 'Bekilli', 'Beyağaç', 'Bozkurt', 'Buldan', 'Çal', 'Çameli', 'Çardak', 'Çivril', 'Güney', 'Honaz', 'Kale', 'Sarayköy', 'Serinhisar', 'Tavas'],
+541:     'Diyarbakır': ['Sur', 'Kayapınar', 'Yenişehir', 'Bağlar', 'Bismil', 'Çermik', 'Çınar', 'Eğil', 'Ergani', 'Hani', 'Hazro', 'Kulp', 'Lice', 'Silvan'],
+542:     'Düzce': ['Merkez', 'Akçakoca', 'Cumayeri', 'Çilimli', 'Gölyaka', 'Gümüşova', 'Kaynaşlı', 'Yığılca'],
+543:     'Edirne': ['Merkez', 'Enez', 'Havsa', 'İpsala', 'Keşan', 'Lalapaşa', 'Meriç', 'Süloğlu', 'Uzunköprü'],
+544:     'Elazığ': ['Merkez', 'Ağın', 'Alacakaya', 'Arıcak', 'Baskil', 'Karakoçan', 'Keban', 'Kovancılar', 'Maden', 'Palu', 'Sivrice'],
+545:     'Erzincan': ['Merkez', 'Çayırlı', 'İliç', 'Kemah', 'Kemaliye', 'Otlukbeli', 'Refahiye', 'Tercan', 'Üzümlü'],
+546:     'Erzurum': ['Yakutiye', 'Palandöken', 'Aziziye', 'Aşkale', 'Çat', 'Hınıs', 'Horasan', 'İspir', 'Karaçoban', 'Karayazı', 'Köprüköy', 'Narman', 'Oltu', 'Olur', 'Pazaryolu', 'Şenkaya', 'Tekman', 'Tortum', 'Uzundere'],
+547:     'Eskişehir': ['Tepebaşı', 'Odunpazarı', 'Alpu', 'Beylikova', 'Çifteler', 'Günyüzü', 'Han', 'İnönü', 'Mahmudiye', 'Mihalgazi', 'Mihalıççık', 'Sarıcakaya', 'Seyitgazi', 'Sivrihisar'],
+548:     'Gaziantep': ['Şahinbey', 'Şehitkamil', 'Araban', 'İslahiye', 'Kargamış', 'Nizip', 'Nurdağı', 'Oğuzeli', 'Şehitkamil', 'Yavuzeli'],
+549:     'Giresun': ['Merkez', 'Alucra', 'Bulancak', 'Çanakçı', 'Çamoluk', 'Çamoluk', 'Dereli', 'Doğankent', 'Espiye', 'Eynesil', 'Görele', 'Güce', 'Keşap', 'Piraziz', 'Şebinkarahisar', 'Tirebolu', 'Yağlıdere'],
+550:     'Gümüşhane': ['Merkez', 'Kelkit', 'Köse', 'Kürtün', 'Şiran', 'Torul'],
+551:     'Hakkari': ['Merkez', 'Çukurca', 'Şemdinli', 'Yüksekova'],
+552:     'Hatay': ['Antakya', 'Altınözü', 'Belen', 'Defne', 'Dörtyol', 'Erzin', 'Hassa', 'İskenderun', 'Kırıkhan', 'Kumlu', 'Reyhanlı', 'Samandağ', 'Yayladağı'],
+553:     'Iğdır': ['Merkez', 'Aralık', 'Karakoyunlu', 'Tuzluca'],
+554:     'Isparta': ['Merkez', 'Aksu', 'Atabey', 'Eğirdir', 'Gelendost', 'Gönen', 'Keçiborlu', 'Senirkent', 'Sütçüler', 'Şarkikaraağaç', 'Uluborlu', 'Yalvaç', 'Yenişarbademli'],
+555:     'İstanbul': ['Adalar', 'Arnavutköy', 'Ataşehir', 'Avcılar', 'Bağcılar', 'Bahçelievler', 'Bakırköy', 'Başakşehir', 'Bayrampaşa', 'Beşiktaş', 'Beykoz', 'Beylikdüzü', 'Beyoğlu', 'Büyükçekmece', 'Çatalca', 'Çekmeköy', 'Esenler', 'Esenyurt', 'Eyüpsultan', 'Fatih', 'Gaziosmanpaşa', 'Güngören', 'Kadıköy', 'Kağıthane', 'Kartal', 'Küçükçekmece', 'Maltepe', 'Pendik', 'Sancaktepe', 'Sarıyer', 'Silivri', 'Sultanbeyli', 'Sultangazi', 'Şile', 'Şişli', 'Tuzla', 'Ümraniye', 'Üsküdar', 'Zeytinburnu'],
+556:     'İzmir': ['Balçova', 'Bayraklı', 'Bornova', 'Buca', 'Çiğli', 'Gaziemir', 'Güzelbahçe', 'Karabağlar', 'Karşıyaka', 'Konak', 'Menderes', 'Narlıdere', 'Seferihisar', 'Selçuk', 'Tire', 'Torbalı', 'Urla', 'Aliağa', 'Bayındır', 'Bergama', 'Beydağ', 'Çeşme', 'Dikili', 'Foça', 'Karaburun', 'Kemalpaşa', 'Kınık', 'Kiraz', 'Menderes', 'Ödemiş', 'Seferihisar', 'Selçuk', 'Tire', 'Torbalı', 'Urla'],
+557:     'Kahramanmaraş': ['Merkez', 'Afşin', 'Andırın', 'Çağlayancerit', 'Ekinözü', 'Elbistan', 'Göksun', 'Nurhak', 'Pazarcık', 'Türkoğlu'],
+558:     'Karabük': ['Merkez', 'Eflani', 'Eskipazar', 'Ovacık', 'Safranbolu', 'Yenice'],
+559:     'Karaman': ['Merkez', 'Ayrancı', 'Başyayla', 'Ermenek', 'Kazımkarabekir', 'Sarıveliler'],
+560:     'Kars': ['Merkez', 'Akyaka', 'Arpaçay', 'Digor', 'Kağızman', 'Selim', 'Susuz'],
+561:     'Kastamonu': ['Merkez', 'Ağlı', 'Araç', 'Azdavay', 'Bozkurt', 'Cide', 'Çatalzeytin', 'Daday', 'Devrekani', 'Doğanyurt', 'Hanönü', 'İhsangazi', 'İnebolu', 'Küre', 'Pınarbaşı', 'Şenpazar', 'Taşköprü', 'Tosya'],
+562:     'Kayseri': ['Melikgazi', 'Kocasinan', 'Hacılar', 'İncesu', 'Özvatan', 'Pınarbaşı', 'Sarıoğlan', 'Sarız', 'Talas', 'Tomarza', 'Yahyalı', 'Yeşilhisar', 'Develi', 'Felahiye', 'Bünyan', 'Kocasinan'],
+563:     'Kırıkkale': ['Merkez', 'Bahşılı', 'Balışeyh', 'Çelebi', 'Delice', 'Karakeçili', 'Keskin', 'Sulakyurt', 'Yahşihan'],
+564:     'Kırklareli': ['Merkez', 'Babaeski', 'Demirköy', 'Kofçaz', 'Lüleburgaz', 'Pehlivanköy', 'Pınarhisar', 'Vize'],
+565:     'Kırşehir': ['Merkez', 'Akçakent', 'Akpınar', 'Boztepe', 'Çiçekdağı', 'Kaman', 'Mucur', 'Seyitgazi'],
+566:     'Kocaeli': ['İzmit', 'Gebze', 'Derince', 'Kandıra', 'Karamürsel', 'Kartepe', 'Körfez', 'Gölcük', 'Başiskele', 'Çayırova', 'Dilovası', 'Darıca'],
+567:     'Konya': ['Selçuklu', 'Karatay', 'Meram', 'Akören', 'Akşehir', 'Altınekin', 'Beyşehir', 'Bozkır', 'Cihanbeyli', 'Çeltik', 'Çumra', 'Derbent', 'Derebucak', 'Derebucak', 'Hadim', 'Halkapınar', 'Hüyük', 'Ilgın', 'Kadınhanı', 'Karapınar', 'Kulu', 'Sarayönü', 'Seydişehir', 'Taşkent', 'Tuzlukçu', 'Yalıhüyük', 'Yunak'],
+568:     'Kütahya': ['Merkez', 'Altıntaş', 'Aslanapa', 'Çavdarhisar', 'Domaniç', 'Dumlupınar', 'Emet', 'Gediz', 'Hisarcık', 'Pazarlar', 'Şaphane', 'Simav', 'Tavşanlı'],
+569:     'Malatya': ['Merkez', 'Akçadağ', 'Arapgir', 'Arguvan', 'Battalgazi', 'Darende', 'Doğanşehir', 'Doğanyol', 'Hekimhan', 'Kale', 'Kuluncak', 'Pütürge', 'Yazıhan', 'Yeşilyurt'],
+570:     'Manisa': ['Şehzadeler', 'Yunusemre', 'Ahmetli', 'Akhisar', 'Alaşehir', 'Demirci', 'Gölmarmara', 'Gördes', 'Kırkağaç', 'Köprübaşı', 'Kula', 'Salihli', 'Sarıgöl', 'Sarıhanlı', 'Selendi', 'Soma', 'Turgutlu', 'Şehzadeler'],
+571:     'Mardin': ['Merkez', 'Dargeçit', 'Derik', 'Kızıltepe', 'Mazıdağı', 'Midyat', 'Nusaybin', 'Ömerli', 'Savur', 'Yeşilli'],
+572:     'Mersin': ['Toroslar', 'Mezitli', 'Yenişehir', 'Akdeniz', 'Anamur', 'Aydıncık', 'Bozyazı', 'Çamlıyayla', 'Erdemli', 'Gülnar', 'Mut', 'Silifke', 'Tarsus'],
+573:     'Muğla': ['Merkez', 'Bodrum', 'Dalaman', 'Datça', 'Fethiye', 'Kavaklıdere', 'Köyceğiz', 'Marmaris', 'Milas', 'Ortaca', 'Ula', 'Yatağan'],
+574:     'Muş': ['Merkez', 'Bulanık', 'Hasköy', 'Korkut', 'Malazgirt', 'Varto'],
+575:     'Nevşehir': ['Merkez', 'Acıgöl', 'Avanos', 'Derinkuyu', 'Gülşehir', 'Hacıbektaş', 'Kozaklı', 'Ürgüp'],
+576:     'Niğde': ['Merkez', 'Altunhisar', 'Bor', 'Çamardı', 'Çiftlik', 'Ulukışla'],
+577:     'Ordu': ['Altınordu', 'Fatsa', 'Gülyalı', 'Gürgentepe', 'İkizce', 'Kabadüz', 'Kabataş', 'Korgan', 'Kumru', 'Mesudiye', 'Perşembe', 'Ulubey', 'Ünye'],
+578:     'Osmaniye': ['Merkez', 'Bahçe', 'Düziçi', 'Hasanbeyli', 'Kadirli', 'Sumbas', 'Toprakkale'],
+579:     'Rize': ['Merkez', 'Ardeşen', 'Çamlıhemşin', 'Çayeli', 'Derepazarı', 'Fındıklı', 'Güneysu', 'Hemşin', 'İkizdere', 'İyidere', 'Kalkandere', 'Pazar'],
+580:     'Sakarya': ['Serdivan', 'Adapazarı', 'Akyazı', 'Arifiye', 'Erenler', 'Ferizli', 'Geyve', 'Hendek', 'Karapürçek', 'Karasu', 'Kaynarca', 'Kocaali', 'Pamukova', 'Sapanca', 'Söğütlü', 'Taraklı'],
+581:     'Samsun': ['İlkadım', 'Canik', 'Atakum', 'Tekkeköy', 'Bafra', 'Çarşamba', 'Havza', 'Kavak', 'Ladik', 'Ondokuzmayıs', 'Salıpazarı', 'Terme', 'Vezirköprü', 'Yakakent'],
+582:     'Siirt': ['Merkez', 'Baykan', 'Eruh', 'Kurtalan', 'Pervari', 'Şirvan', 'Tillo'],
+583:     'Sinop': ['Merkez', 'Ayancık', 'Boyabat', 'Durağan', 'Erfelek', 'Gerze', 'Saraydüzü', 'Türkeli'],
+584:     'Sivas': ['Merkez', 'Akıncılar', 'Altınyayla', 'Divriği', 'Doğanşar', 'Gemerek', 'Gürün', 'Hafik', 'İmranlı', 'Kangal', 'Koyulhisar', 'Suşehri', 'Şarkışla', 'Yıldızeli', 'Zara'],
+585:     'Şanlıurfa': ['Eyyübiye', 'Haliliye', 'Karaköprü', 'Viranşehir', 'Akçakale', 'Birecik', 'Bozova', 'Ceylanpınar', 'Halfeti', 'Hilvan', 'Siverek', 'Suruç'],
+586:     'Şırnak': ['Merkez', 'Beytüşşebap', 'Cizre', 'Güçlükonak', 'İdil', 'Silopi', 'Uludere'],
+587:     'Tekirdağ': ['Süleymanpaşa', 'Çorlu', 'Ergene', 'Hayrabolu', 'Malkara', 'Marmaraereğlisi', 'Muratlı', 'Saray', 'Şarköy'],
+588:     'Tokat': ['Merkez', 'Almus', 'Artova', 'Bashçiflik', 'Erbaa', 'Niksar', 'Reşadiye', 'Sulusaray', 'Turhal', 'Yeşilyurt', 'Zile'],
+589:     'Trabzon': ['Ortahisar', 'Akçaabat', 'Arsin', 'Araklı', 'Beşikdüzü', 'Çarşıbaşı', 'Çaykara', 'Dernekpazarı', 'Düzköy', 'Hayrat', 'Köprübaşı', 'Maçka', 'Of', 'Sürmene', 'Tonya', 'Vakfıkebir', 'Yomra'],
+590:     'Tunceli': ['Merkez', 'Çemişgezek', 'Hozat', 'Mazgirt', 'Nazımiye', 'Ovacık', 'Pertek', 'Pülümür'],
+591:     'Uşak': ['Merkez', 'Banaz', 'Eşme', 'Karahanlı', 'Sivaslı', 'Ulubey'],
+592:     'Van': ['İpekyolu', 'Tuşba', 'Başkale', 'Bahçesaray', 'Çatak', 'Edremit', 'Erciş', 'Gevaş', 'Gürpınar', 'Muradiye', 'Özalp', 'Saray'],
+593:     'Yalova': ['Merkez', 'Altınova', 'Armutlu', 'Çınarcık', 'Termal'],
+594:     'Yozgat': ['Merkez', 'Akdağmadeni', 'Aydıncık', 'Boğazlıyan', 'Çandır', 'Çayıralan', 'Çekerek', 'Kadışehri', 'Sarıkaya', 'Sorgun', 'Şefaatli', 'Yerköy', 'Yenifakılı'],
+595:     'Zonguldak': ['Merkez', 'Alaplı', 'Çaycuma', 'Devrek', 'Gökçebey', 'Kilimli', 'Kozlu'],
+596:     'Aksaray': ['Merkez', 'Ağaçören', 'Eskil', 'Gülağaç', 'Güzelyurt', 'Ortaköy', 'Sarıyahşi'],
+597:     'Ardahan': ['Merkez', 'Çıldır', 'Damal', 'Göle', 'Hanak', 'Posof'],
+598:     'Bartın': ['Merkez', 'Amasra', 'Kurucaşile', 'Ulus'],
+599:     'Batman': ['Merkez', 'Beşiri', 'Gercüş', 'Hasankeyf', 'Kozluk', 'Sason'],
+600:     'Bayburt': ['Merkez', 'Aydıntepe', 'Demirözü'],
+601:     'Kilis': ['Merkez', 'Elbeyli', 'Musabeyli', 'Polateli'],
+602:     'Osmaniye': ['Merkez', 'Bahçe', 'Düziçi', 'Hasanbeyli', 'Kadirli', 'Sumbas', 'Toprakkale'],
+603:     'Düzce': ['Merkez', 'Akçakoca', 'Cumayeri', 'Çilimli', 'Gölyaka', 'Gümüşova', 'Kaynaşlı', 'Yığılca']
+604:   }; 
+605: 
+606:   const handleInput = (key, value) => {
+607:     setForm({ ...form, [key]: value });
+608:     
+609:     // İl seçimi değiştiğinde ilçe alanını temizle
+610:     if (key === 'il') {
+611:       setForm(prev => ({ ...prev, ilce: '' }));
+612:     }
+613:     
+614:     // Doğum tarihi alanı için otomatik formatlama
+615:     if (key === 'dogumTarihi' && value.length === 2) {
+616:       // GG formatında nokta ekle
+617:       setForm(prev => ({ ...prev, dogumTarihi: value + '.' }));
+618:     } else if (key === 'dogumTarihi' && value.length === 5) {
+619:       // GG.AA formatında nokta ekle
+620:       setForm(prev => ({ ...prev, dogumTarihi: value + '.' }));
+621:     }
+622:     
+623:     // Telefon numarası alanı için otomatik formatlama
+624:     if (key === 'tel') {
+625:       // Sadece rakamları al
+626:       const cleanedValue = value.replace(/\D/g, '');
+627:       
+628:       // 11 haneyi geçme
+629:       const limitedValue = cleanedValue.slice(0, 11);
+630:       
+631:       // Telefon formatı: 0 (5XX) XXX XX XX
+632:       let formattedValue = limitedValue;
+633:       if (limitedValue.length > 0) {
+634:         formattedValue = limitedValue;
+635:         if (limitedValue.length >= 4) {
+636:           formattedValue = limitedValue.slice(0, 1) + ' (' + limitedValue.slice(1, 4) + ') ' + limitedValue.slice(4);
+637:         }
+638:         if (limitedValue.length >= 7) {
+639:           formattedValue = limitedValue.slice(0, 1) + ' (' + limitedValue.slice(1, 4) + ') ' + limitedValue.slice(4, 7) + ' ' + limitedValue.slice(7);
+640:         }
+641:         if (limitedValue.length >= 9) {
+642:           formattedValue = limitedValue.slice(0, 1) + ' (' + limitedValue.slice(1, 4) + ') ' + limitedValue.slice(4, 7) + ' ' + limitedValue.slice(7, 9) + ' ' + limitedValue.slice(9);
+643:         }
+644:       }
+645:       
+646:       setForm(prev => ({ ...prev, tel: formattedValue }));
+647:     }
+648:   };
+649: 
+650:   const handleMaddeSecim = (maddeKey) => {
+651:     setSeciliMadde(maddeKey);
+652:     // Diğer maddelerin değerlerini sıfırla
+653:     const tumMaddeler = ['muhurBedeli', 'muhurZayi', 'isyeriAcma', 'seyyarSatici', 'mesafeOlcum'];
+654:     tumMaddeler.forEach(madde => {
+655:       if (madde !== maddeKey) {
+656:         setForm(prev => ({ ...prev, [madde]: '' }));
+657:       }
+658:     });
+659:   };
+660: 
+661:   const handleSaveAndPrint = async () => {
+662:     // Validasyon kontrolleri
+663:     const errors = [];
+664:     
+665:     // 1. Gerçek/Tüzel kişi seçimi kontrolü
+666:     if (!kisiTuru) {
+667:       errors.push("Lütfen Gerçek Kişi veya Tüzel Kişi seçiniz.");
+668:     }
+669:     
+670:     // 2. Adı, Soyadı / Ünvanı kontrolü
+671:     if (!form.adiSoyadi || form.adiSoyadi.trim() === '') {
+672:       errors.push("Adı, Soyadı / Ünvanı alanı zorunludur.");
+673:     }
+674:     
+675:     // 3. Adres kontrolü
+676:     if ((!form.evAdresi || form.evAdresi.trim() === '') && (!form.isAdresi || form.isAdresi.trim() === '')) {
+677:       errors.push("En az bir adres alanı (Ev veya İş) doldurulmalıdır.");
+678:     }
+679:     
+680:     // 4. Doğum Tarihi kontrolü
+681:     if (!form.dogumTarihi || form.dogumTarihi.trim() === '') {
+682:       errors.push("Doğum Tarihi alanı zorunludur.");
+683:     }
+684:     
+685:     // 5. T.C. Kimlik Numarası kontrolü
+686:     if (!form.tcNo || form.tcNo.trim() === '') {
+687:       errors.push("T.C. Kimlik Numarası alanı zorunludur.");
+688:     }
+689:     
+690:     // 6. Vergi Dairesi/Numarası kontrolü
+691:     if ((!form.vergiDairesi || form.vergiDairesi.trim() === '') || (!form.vergiNo || form.vergiNo.trim() === '')) {
+692:       errors.push("Vergi Dairesi ve Vergi Numarası alanları zorunludur.");
+693:     }
+694:     
+695:     // 7. Faaliyet Konusu kontrolü
+696:     if (!form.faaliyet || form.faaliyet.trim() === '') {
+697:       errors.push("Faaliyet Konusu alanı zorunludur.");
+698:     }
+699:     
+700:     // 8. Telefon Numarası kontrolü
+701:     if (!form.tel || form.tel.trim() === '') {
+702:       errors.push("Telefon Numarası alanı zorunludur.");
+703:     }
+704:     
+705:     // 9. Tahakkuk Maddeleri kontrolü
+706:     if (!seciliMadde) {
+707:       errors.push("Lütfen en az bir tahakkuk maddesi seçiniz.");
+708:     }
+709:     
+710:     // 10. Zabıta Görevlileri kontrolü
+711:     for (let i = 1; i <= 2; i++) {
+712:       const ad = form[`zabita${i}_ad`];
+713:       const sicil = form[`zabita${i}_sicil`];
+714:       const rutbe = form[`zabita${i}_rutbe`];
+715:       
+716:       if ((ad && ad.trim() !== '') || (sicil && sicil.trim() !== '')) {
+717:         if (!rutbe || rutbe.trim() === '') {
+718:           errors.push(`${i}. Zabıta görevlisinin Rütbesi seçilmelidir.`);
+719:         }
+720:       }
+721:     }
+722:     
+723:     // Hata varsa göster ve işlemi durdur
+724:     if (errors.length > 0) {
+725:       Alert.alert("Eksik Bilgi", errors.join("\n"));
+726:       return;
+727:     }
+728:     
+729:     // Tüm kontroller başarılı, kaydet ve yazdır
+730:     setYukleniyor(true);
+731:     
+732:     try {
+733:       // Eski PDF ve önizleme resmini silme (sadece düzenleme modunda)
+734:       if (recordToEdit && recordToEdit.pdf_uri) {
+735:         const oldPdfPath = recordToEdit.pdf_uri.split('tutanaklar/')[1];
+736:         if (oldPdfPath) {
+737:           const { error: deletePdfError } = await supabase.storage.from('tutanaklar').remove([oldPdfPath]);
+738:           if (deletePdfError) console.warn("Eski PDF silinirken hata oluştu:", deletePdfError.message);
+739:         }
+740:       }
+741:       if (recordToEdit && recordToEdit.onizleme_resmi) {
+742:         const oldThumbnailPath = recordToEdit.onizleme_resmi.split('tutanaklar/')[1];
+743:         if (oldThumbnailPath) {
+744:           const { error: deleteThumbnailError } = await supabase.storage.from('tutanaklar').remove([oldThumbnailPath]);
+745:           if (deleteThumbnailError) console.warn("Eski önizleme resmi silinirken hata oluştu:", deleteThumbnailError.message);
+746:         }
+747:       }
+748: 
+749:       let imageDownloadURL = '';
+750: 
+751:       // 0. Formun Ekran Resmini Çek (Thumbnail İçin)
+752:       try {
+753:         const screenshotUri = await captureRef(formRef, {
+754:           format: "jpg",
+755:           quality: 0.8,
+756:         });
+757:         
+758:         const safeSeriNo = String(seriNo).replace(/\//g, 
+<truncated 2367 bytes>
+
+NOTE: The output was truncated because it was too long. Use a more targeted query or a smaller range to get the information you need.
+Created At: 2026-06-18T22:49:26Z
+Completed At: 2026-06-18T22:49:28Z
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\BelediyeUcretTarifesiScreen.js","LineNumber":502,"LineContent":"  const iller = ["}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\BelediyeUcretTarifesiScreen.js","LineNumber":995,"LineContent":"                  options={iller}"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\IdariYaptirimKararTutanagiScreen.js","LineNumber":100,"LineContent":"    kabahatDelilleri: '', // Yeni eklendi"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\IdariYaptirimKararTutanagiScreen.js","LineNumber":215,"LineContent":"          kabahatDelilleri: recordToEdit.detaylar?.kabahatDelilleri || '',"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\IdariYaptirimKararTutanagiScreen.js","LineNumber":275,"LineContent":"          yer: '', sucluAdi: '', sucluTCKN: '', sucluAdres: '', sucluEvAdres: '', sucluIsAdres: '', sucluBabaAdi: '', sucluDogumYeri: '', sucluDogumTarihi: '', sucluIl: '', sucluIlce: '', sucluMahalle: '', sucluVergiNo: '', sucluFaaliyet: '', kararKesinlesmeTarihi: '', yaptirimKisimKurumKayitCombined: '', yaptirimEkBilgi1: '', ekMadde12: '', yaptirimKayitNo: '', kabahatDelilleri: '', tebellugEdenImza: '', sucluTelefon: '', sucTanimi: '', kanunMaddesi: '', cezaTuru: '', cezaMiktari: '', odemeSekli: '', yaptirimTarih1: '', yaptirimMiktari1: '', yaptirimMiktari2: '', aciklama: ''"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\IdariYaptirimKararTutanagiScreen.js","LineNumber":283,"LineContent":"  const iller = ["}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\IdariYaptirimKararTutanagiScreen.js","LineNumber":378,"LineContent":"    // ... diğer iller ..."}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\IdariYaptirimKararTutanagiScreen.js","LineNumber":654,"LineContent":"                \u003ctd class=\"label-cell\"\u003eDeliller\u003c/td\u003e"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\IdariYaptirimKararTutanagiScreen.js","LineNumber":655,"LineContent":"                \u003ctd colspan=\"4\"\u003e${escapeHtml(valueOrDash(formData.kabahatDelilleri))}\u003c/td\u003e"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\IdariYaptirimKararTutanagiScreen.js","LineNumber":953,"LineContent":"                options={iller}"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\IdariYaptirimKararTutanagiScreen.js","LineNumber":1078,"LineContent":"          {/* 7. Kabahat İle İlgili Elde Edilen Deliller */}"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\IdariYaptirimKararTutanagiScreen.js","LineNumber":1081,"LineContent":"            \u003cView style={[styles.cell, { width: 180, justifyContent: 'center' }]}\u003e\u003cText style={styles.boldText}\u003eKabahat İle İlgili Elde Edilen Deliller\u003c/Text\u003e\u003c/View\u003e"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\IdariYaptirimKararTutanagiScreen.js","LineNumber":1082,"LineContent":"            \u003cView style={[styles.cell, { flex: 1 }]}\u003e\u003cTextInput style={styles.input} value={formData.kabahatDelilleri} onChangeText={(v) =\u003e handleInputChange('kabahatDelilleri', v)} placeholder=\"Varsa delilleri giriniz...\" /\u003e\u003c/View\u003e"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\ResimGoruntulemeScreen.js","LineNumber":406,"LineContent":"  // Metin belgesi stilleri"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\TespitTutanagiScreen.js","LineNumber":497,"LineContent":"// Yeni ve güncellenmiş stiller"}
+Created At: 2026-06-18T22:49:27Z
+Completed At: 2026-06-18T22:49:29Z
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\BelediyeUcretTarifesiScreen.js","LineNumber":517,"LineContent":"  const ilceler = {"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\BelediyeUcretTarifesiScreen.js","LineNumber":1004,"LineContent":"                  options={form.il ? (ilceler[form.il] || []) : []}"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\IdariYaptirimKararTutanagiScreen.js","LineNumber":296,"LineContent":"  const ilceler = {"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\IdariYaptirimKararTutanagiScreen.js","LineNumber":962,"LineContent":"                options={formData.sucluIl ? (ilceler[formData.sucluIl] || ['Merkez']) : []}"}
+Now let me view the remaining part of BelediyeUcretTarifesiScreen.js to see the form rendering section with dropdowns, and also check for the existence of any shared data file:
+Created At: 2026-06-18T22:49:37Z
+Completed At: 2026-06-18T22:49:37Z
+File Path: `file:///d:/E-Zab%C4%B1ta/EZabita/src/screens/BelediyeUcretTarifesiScreen.js`
+Total Lines: 1207
+Total Bytes: 69606
+Showing lines 980 to 1050
+The following code has been modified to include a line number before every line, in the format: <line_number>: <original_line>. Please note that any changes targeting the original code should remove the line number, colon, and leading space.
+980: 
+981:             <View style={styles.row}>
+982:               <View style={[styles.cell, { flex: 1 }]}><Text style={styles.label}>Baba Adı</Text><TextInput style={styles.input} value={form.babaAdi} onChangeText={(v) => handleInput('babaAdi', v)} /></View>
+983:               <View style={[styles.cell, { flex: 1 }]}><Text style={styles.label}>Doğum Yeri</Text><TextInput style={styles.input} value={form.dogumYeri} onChangeText={(v) => handleInput('dogumYeri', v)} /></View>
+984:               <View style={[styles.cell, { flex: 1 }]}><Text style={styles.label}>Doğum Tarihi</Text><TextInput style={styles.input} value={form.dogumTarihi} onChangeText={(v) => handleInput('dogumTarihi', v)} placeholder="GG.AA.YYYY" keyboardType="numeric" maxLength={10} /></View>
+985:             </View>
+986: 
+987:             {/* NÜFUS KAYIT ALANI */}
+988:             <View style={styles.row}>
+989:               <View style={[styles.cell, { flex: 1.2, backgroundColor: '#f9f9f9' }]}><Text style={styles.boldText}>Nüfusa Kayıtlı Olduğu</Text></View>
+990:               <View style={[styles.cell, { flex: 1 }]}> 
+991:                 <ChoiceDropdown
+992:                   label="İl"
+993:                   value={form.il}
+994:                   placeholder="İl Seçiniz..."
+995:                   options={iller}
+996:                   onChange={(itemValue) => handleInput('il', itemValue)}
+997:                 />
+998:               </View>
+999:               <View style={[styles.cell, { flex: 1 }]}> 
+1000:                 <ChoiceDropdown
+1001:                   label="İlçe"
+1002:                   value={form.ilce}
+1003:                   placeholder={form.il ? "İlçe Seç..." : "Önce İl Seçin"}
+1004:                   options={form.il ? (ilceler[form.il] || []) : []}
+1005:                   onChange={(itemValue) => handleInput('ilce', itemValue)}
+1006:                   disabled={!form.il}
+1007:                 />
+1008:               </View>
+1009:               <View style={[styles.cell, { flex: 1 }]}><Text style={styles.microLabel}>Mahalle</Text><TextInput style={styles.input} value={form.mahalle} onChangeText={(v) => handleInput('mahalle', v)} /></View>
+1010:             </View>
+1011: 
+1012:             {/* EKLENEN YENİ ALAN (GÖRSELDEKİ ORTA KISIM) */}
+1013:             <View style={styles.row}>
+1014:               <View style={[styles.cell, { flex: 1 }]}><Text style={styles.label}>T.C. Kimlik Numarası</Text><TextInput style={styles.input} value={form.tcNo} onChangeText={(v) => handleInput('tcNo', v)} keyboardType="numeric" maxLength={11} /></View>
+1015:               <View style={[styles.cell, { flex: 1 }]}>
+1016:                 <Text style={styles.label}>Vergi Dairesi / Numarası</Text>
+1017:                 <View style={{ flexDirection: 'row' }}>
+1018:                   <TextInput 
+1019:                     style={[styles.input, { flex: 1, marginRight: 5 }]} 
+1020:                     value={form.vergiDairesi} 
+1021:                     onChangeText={(v) => handleInput('vergiDairesi', v)} 
+1022:                     placeholder="Vergi Dairesi"
+1023:                   />
+1024:                   <TextInput 
+1025:                     style={[styles.input, { flex: 1 }]} 
+1026:                     value={form.vergiNo} 
+1027:                     onChangeText={(v) => handleInput('vergiNo', v)} 
+1028:                     placeholder="Vergi No"
+1029:                     keyboardType="numeric"
+1030:                     maxLength={10}
+1031:                   />
+1032:                 </View>
+1033:               </View>
+1034:             </View>
+1035: 
+1036:             <View style={styles.row}>
+1037:               <View style={[styles.cell, { flex: 1 }]}><Text style={styles.label}>Faaliyet Konusu</Text><TextInput style={styles.input} value={form.faaliyet} onChangeText={(v) => handleInput('faaliyet', v)} /></View>
+1038:               <View style={[styles.cell, { flex: 1 }]}><Text style={styles.label}>Telefon Numarası</Text><TextInput style={styles.input} value={form.tel} onChangeText={(v) => handleInput('tel', v)} keyboardType="phone-pad" placeholder="0 (5XX) XXX XX XX" maxLength={17} /></View>
+1039:             </View>
+1040: 
+1041:             {/* TAHAKKUK MADDELERİ */}
+1042:             <View style={styles.subHeader}><Text style={styles.boldText}>Tahakkuk Edilecek Maddeler</Text></View>
+1043:             {[
+1044:               { label: 'S - 14 Mühür Bedeli', key: 'muhurBedeli' },
+1045:               { label: 'S - 15 Mühür Zayii Bedeli', key: 'muhurZayi' },
+1046:               { label: 'S - 16 İşyeri Açma ve Çalışma Ruhsatlarına tabi işletmelerin Kontrol denetim ve tespit bedeli', key: 'isyeriAcma' },
+1047:               { label: 'S - 19 Seyyar Satıcılara ve İşletmelere ait işgale konu ürünlerin kaldırılması ve nakliye bedeli', key: 'seyyarSatici' },
+1048:               { label: 'T - 3 Mesafe Ölçüm Bedeli', key: 'mesafeOlcum' },
+1049:             ].map((item, idx) => (
+1050:               <View key={idx} style={styles.row}>
+The above content does NOT show the entire file contents. If you need to view any lines of the file which were not shown to complete your task, call this tool again to view those lines.
+
+Created At: 2026-06-18T22:49:40Z
+Completed At: 2026-06-18T22:49:41Z
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\BelediyeUcretTarifesiScreen.js","LineNumber":358,"LineContent":"          \u003cScrollView nestedScrollEnabled style={styles.dropdownScroll}\u003e"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\BelediyeUcretTarifesiScreen.js","LineNumber":1200,"LineContent":"  dropdownScroll: { flexGrow: 1 },"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\CezaTutanakSorgulaScreen.js","LineNumber":22,"LineContent":"          \u003cScrollView nestedScrollEnabled style={styles.dropdownScroll}\u003e"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\IdariYaptirimKararTutanagiScreen.js","LineNumber":50,"LineContent":"          \u003cScrollView nestedScrollEnabled={true} style={styles.dropdownScroll} keyboardShouldPersistTaps=\"handled\"\u003e"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\IdariYaptirimKararTutanagiScreen.js","LineNumber":1325,"LineContent":"  dropdownScroll: { flexGrow: 1, maxHeight: 250 },"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\TespitTutanagiScreen.js","LineNumber":63,"LineContent":"            \u003cScrollView nestedScrollEnabled={true} style={styles.dropdownScroll} keyboardShouldPersistTaps=\"handled\"\u003e"}
+{"File":"d:\\E-Zabıta\\EZabita\\src\\screens\\TespitTutanagiScreen.js","LineNumber":555,"LineContent":"  dropdownScroll: { // Dropdown scroll için stil eklendi"}

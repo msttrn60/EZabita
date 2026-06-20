@@ -1,9 +1,13 @@
-import React, { useState } from 'react';
-import { SafeAreaView, StyleSheet, Text, View, TextInput, TouchableOpacity, Alert, ScrollView, Modal } from 'react-native';
+import React, { useState, useCallback } from 'react';
+import { SafeAreaView, StyleSheet, Text, View, TextInput, TouchableOpacity, Alert, ScrollView, Modal, Platform, KeyboardAvoidingView } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system';
+import { supabase } from '../config/supabase';
 
-export default function ElTutanagiScreen() {
+export default function ElTutanagiScreen({ navigation, user, route }) {
   const [formData, setFormData] = useState({
     tutanakNo: '',
     tarih: '',
@@ -23,7 +27,73 @@ export default function ElTutanagiScreen() {
     kanunMaddesi: '',
     aciklama: ''
   });
+  const { recordToEdit } = route.params || {}; // Düzenlenecek kayıt
 
+  const [seriNo, setSeriNo] = useState('');
+
+  const sonSeriNoGetir = useCallback(async () => {
+    try {
+      const currentYear = new Date().getFullYear();
+      const prefix = `${currentYear}/`;
+      const { data, error } = await supabase
+        .from('tutanaklar')
+        .select('seri_no')
+        .eq('turu', 'El Tutanağı');
+
+      let nextSequence = 1;
+      if (data && data.length > 0) {
+        const sequences = data
+          .map(doc => doc.seri_no)
+          .filter(no => typeof no === 'string' && no.startsWith(prefix))
+          .map(no => parseInt(no.split('/')[1]) || 0);
+
+        if (sequences.length > 0) {
+          nextSequence = Math.max(...sequences) + 1;
+        }
+      }
+
+      const formattedNo = `${prefix}${nextSequence.toString().padStart(6, '0')}`;
+      setSeriNo(formattedNo);
+    } catch (error) {
+      console.error("Seri no yükleme hatası:", error);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (recordToEdit) {
+        // Mevcut kaydı düzenleme
+        setSeriNo(recordToEdit.seri_no);
+        setFormData({
+          tutanakNo: recordToEdit.detaylar?.tutanakNo || '',
+          tarih: recordToEdit.detaylar?.tarih || '',
+          saat: recordToEdit.detaylar?.saat || '',
+          yer: recordToEdit.detaylar?.yer || '',
+          elKoyan: recordToEdit.detaylar?.elKoyan || recordToEdit.adi_soyadi || '',
+          elKoyanUnvan: recordToEdit.detaylar?.elKoyanUnvan || '',
+          elKoyanTCKN: recordToEdit.detaylar?.elKoyanTCKN || '',
+          elKoyanAdres: recordToEdit.detaylar?.elKoyanAdres || '',
+          elKoyanTelefon: recordToEdit.detaylar?.elKoyanTelefon || '',
+          elAlan: recordToEdit.detaylar?.elAlan || '',
+          elAlanUnvan: recordToEdit.detaylar?.elAlanUnvan || '',
+          elAlanTCKN: recordToEdit.detaylar?.elAlanTCKN || '',
+          elAlanAdres: recordToEdit.detaylar?.elAlanAdres || '',
+          elAlanTelefon: recordToEdit.detaylar?.elAlanTelefon || '',
+          elSebebi: recordToEdit.detaylar?.elSebebi || '',
+          kanunMaddesi: recordToEdit.detaylar?.kanunMaddesi || '',
+          aciklama: recordToEdit.detaylar?.aciklama || ''
+        });
+      } else {
+        // Yeni kayıt oluşturma
+        sonSeriNoGetir();
+        setFormData({
+          tutanakNo: '', tarih: '', saat: '', yer: '', elKoyan: '', elKoyanUnvan: '', elKoyanTCKN: '', elKoyanAdres: '', elKoyanTelefon: '',
+          elAlan: '', elAlanUnvan: '', elAlanTCKN: '', elAlanAdres: '', elAlanTelefon: '',
+          elSebebi: '', kanunMaddesi: '', aciklama: ''
+        });
+      }
+    }, [sonSeriNoGetir, recordToEdit])
+  );
   const [metinBelgesi, setMetinBelgesi] = useState('');
   const [metinModalVisible, setMetinModalVisible] = useState(false);
 
@@ -37,7 +107,23 @@ export default function ElTutanagiScreen() {
 
   const handlePrint = async () => {
     try {
-      console.log('Printing el tutanak with data:', formData);
+      console.log('Printing el tutanak with data:', formData, 'Seri No:', seriNo);
+
+      // Eski PDF ve önizleme resmini silme (sadece düzenleme modunda)
+      if (recordToEdit && recordToEdit.pdf_uri) {
+        const oldPdfPath = recordToEdit.pdf_uri.split('tutanaklar/')[1];
+        if (oldPdfPath) {
+          const { error: deletePdfError } = await supabase.storage.from('tutanaklar').remove([oldPdfPath]);
+          if (deletePdfError) console.warn("Eski PDF silinirken hata oluştu:", deletePdfError.message);
+        }
+      }
+      if (recordToEdit && recordToEdit.onizleme_resmi) {
+        const oldThumbnailPath = recordToEdit.onizleme_resmi.split('tutanaklar/')[1];
+        if (oldThumbnailPath) {
+          const { error: deleteThumbnailError } = await supabase.storage.from('tutanaklar').remove([oldThumbnailPath]);
+          if (deleteThumbnailError) console.warn("Eski önizleme resmi silinirken hata oluştu:", deleteThumbnailError.message);
+        }
+      }
       
       const htmlContent = `
         <!DOCTYPE html>
@@ -239,15 +325,65 @@ export default function ElTutanagiScreen() {
         </html>
       `;
 
-      await Print.printAsync({
-        html: htmlContent,
-        orientation: 'portrait'
+      // 1. PDF Oluştur
+      const { uri } = await Print.printToFileAsync({ html: htmlContent });
+
+      // 2. Supabase Storage'a Yükle
+      const dosyaAdi = `ElTutanagi_${seriNo.replace(/\//g, '_')}_${Date.now()}.pdf`;
+      const pdfFormData = new FormData();
+      pdfFormData.append('file', {
+        uri: uri,
+        name: dosyaAdi,
+        type: 'application/pdf',
       });
 
-      Alert.alert('Başarılı', 'El tutanağı yazıcıdan gönderildi.');
+      const { data: uploadData, error: uploadError } = await supabase.storage
+        .from('tutanaklar')
+        .upload(dosyaAdi, pdfFormData);
+
+      if (uploadError) throw uploadError;
+
+      const { data: { publicUrl: pdfUrl } } = supabase.storage
+        .from('tutanaklar')
+        .getPublicUrl(dosyaAdi);
+
+      // 3. Supabase'e Kaydet
+      const yeniKayit = {
+        seri_no: seriNo,
+        turu: 'El Tutanağı',
+        adi_soyadi: formData.elKoyan,
+        tarih: new Date().toLocaleDateString('tr-TR'),
+        pdf_uri: pdfUrl,
+        yazan_kullanici: user?.username,
+        detaylar: formData
+      };
+
+      if (recordToEdit) {
+        // Mevcut kaydı güncelle
+        const { error: updateError } = await supabase
+          .from('tutanaklar')
+          .update(yeniKayit)
+          .eq('id', recordToEdit.id);
+        if (updateError) throw updateError;
+        Alert.alert("Başarılı", `Tutanak güncellendi. Seri No: ${seriNo}`);
+      } else {
+        // Yeni kayıt ekle
+        const { error: insertError } = await supabase.from('tutanaklar').insert([yeniKayit]);
+        if (insertError) throw insertError;
+        Alert.alert("Başarılı", `Tutanak bulut veritabanına kaydedildi. Seri No: ${seriNo}`);
+      }
+      
+      // Kayıt veya güncelleme sonrası Yazılan Cezalar ekranına geri dön
+      navigation.navigate('YazilanCezalar');
+
+      Alert.alert("Başarılı", "Tutanak sisteme kaydedildi.");
+      // Paylaşma işlemi sadece mobilde
+      if (Platform.OS !== 'web') {
+        await Sharing.shareAsync(uri);
+      }
+      
     } catch (error) {
-      console.error('Print error:', error);
-      Alert.alert('Hata', 'Yazdırma işlemi başarısız: ' + error.message);
+      Alert.alert("Hata", "İşlem başarısız: " + error.message);
     }
   };
 
@@ -256,24 +392,26 @@ export default function ElTutanagiScreen() {
       <View style={styles.headerContainer}>
         <Text style={styles.title}>El Tutanağı</Text>
         <Text style={styles.subtitle}>Mudanya Belediyesi</Text>
+        <View style={styles.seriNoBox}>
+          <Text style={styles.seriNoLabel}>SERİ NO:</Text>
+          <View style={styles.seriNoStacked}>
+            <Text style={styles.seriNoText}>{`${seriNo.split('/')[0] || new Date().getFullYear()}/`}</Text>
+            <Text style={styles.seriNoText}>{`${seriNo.split('/')[1] || '000000'}`}</Text>
+          </View>
+        </View>
       </View>
       
-      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView 
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={{ flex: 1 }}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
+      >
+      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={styles.formContainer}>
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Tutanak Bilgileri</Text>
             
             <View style={styles.row}>
-              <View style={styles.field}>
-                <Text style={styles.label}>Tutanak No</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.tutanakNo}
-                  onChangeText={(value) => handleInputChange('tutanakNo', value)}
-                  placeholder="Tutanak numarasını giriniz"
-                  autoCorrect={false}
-                />
-              </View>
               <View style={styles.field}>
                 <Text style={styles.label}>Tarih</Text>
                 <TextInput
@@ -494,6 +632,7 @@ export default function ElTutanagiScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
       
       <Modal
         animationType="slide"
@@ -561,6 +700,20 @@ const styles = StyleSheet.create({
     marginBottom: 5,
     textAlign: 'center',
   },
+  seriNoBox: { 
+    alignItems: 'center', 
+    justifyContent: 'center',
+    backgroundColor: '#e1f5fe',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#b3e5fc',
+    marginTop: 15,
+  },
+  seriNoStacked: { alignItems: 'center', minWidth: 100 },
+  seriNoText: { fontSize: 15, fontWeight: '700', color: '#103d7d', textAlign: 'center', lineHeight: 16 },
+  seriNoLabel: { fontSize: 12, fontWeight: 'bold', color: '#dc2626', marginBottom: 4 },
   subtitle: {
     fontSize: 16,
     color: '#ffffff',

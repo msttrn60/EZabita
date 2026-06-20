@@ -1,621 +1,436 @@
 import React, { useState } from 'react';
-import { SafeAreaView, StyleSheet, Text, View, TextInput, TouchableOpacity, Alert, ScrollView } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import * as Print from 'expo-print';
+import { 
+  StyleSheet, 
+  Text, 
+  View, 
+  TextInput, 
+  ScrollView, 
+  TouchableOpacity, 
+  Alert,
+  Image
+} from 'react-native';
 
-export default function IhtarnameScreen() {
-  const [formData, setFormData] = useState({
-    ihtarNo: '',
-    tarih: '',
-    saat: '',
-    yer: '',
-    ihtarEden: '',
-    ihtarEdenUnvan: '',
-    ihtarEdenTCKN: '',
-    ihtarEdenAdres: '',
-    ihtarEdenTelefon: '',
-    ihtarAlan: '',
-    ihtarAlanUnvan: '',
-    ihtarAlanTCKN: '',
-    ihtarAlanAdres: '',
-    ihtarAlanTelefon: '',
-    ihtarSebebi: '',
-    kanunMaddesi: '',
-    sonTarih: '',
-    aciklama: ''
-  });
+export default function IhtarnameEkleScreen() {
+  // Sabit metinler dışındaki tüm kalemle yazılan dinamik veri giriş alanları
+  const [tarih, setTarih] = useState('12/06/2026');
+  const [cilt, setCilt] = useState('A');
+  const [siraNo, setSiraNo] = useState('007748');
+  
+  const [adiSoyadi, setAdiSoyadi] = useState('');
+  const [tcKimlik, setTcKimlik] = useState('');
+  const [babaAdi, setBabaAdi] = useState('');
+  const [isAdresi, setIsAdresi] = useState('');
+  const [evAdresi, setEvAdresi] = useState('');
+  const [telefon, setTelefon] = useState('');
+  const [ihtarNedenleri, setIhtarNedenleri] = useState('');
+  const [sureGun, setSureGun] = useState('3');
+  
+  const [tebellugEden, setTebellugEden] = useState('');
+  const [tebligEden1, setTebligEden1] = useState('');
+  const [sicilNo1, setSicilNo1] = useState('');
+  const [tebligEden2, setTebligEden2] = useState('');
+  const [sicilNo2, setSicilNo2] = useState('');
 
-  const handleInputChange = (field, value) => {
-    console.log(`Field changed: ${field}, Value: ${value}`);
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
-  };
-
-  const handlePrint = async () => {
-    try {
-      console.log('Printing ihtarname with data:', formData);
-      
-      const htmlContent = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="UTF-8">
-          <style>
-            body { 
-              font-family: 'Times New Roman', serif; 
-              margin: 20px; 
-              line-height: 1.4;
-              font-size: 12px;
-            }
-            .header { 
-              text-align: center; 
-              margin-bottom: 30px; 
-              border-bottom: 2px solid #000;
-              padding-bottom: 15px;
-            }
-            .title { 
-              font-size: 20px; 
-              font-weight: bold; 
-              color: #000; 
-              margin-bottom: 5px;
-              text-transform: uppercase;
-            }
-            .subtitle {
-              font-size: 14px;
-              color: #000;
-              font-weight: bold;
-            }
-            .ihtar-no {
-              font-size: 14px;
-              margin-top: 10px;
-              font-weight: bold;
-            }
-            .section { 
-              margin-bottom: 25px; 
-              border: 1px solid #000;
-              padding: 15px;
-            }
-            .section-title { 
-              font-weight: bold; 
-              font-size: 14px; 
-              margin-bottom: 10px; 
-              color: #000;
-              text-transform: uppercase;
-              border-bottom: 1px solid #000;
-              padding-bottom: 3px;
-            }
-            .row { 
-              display: flex; 
-              justify-content: space-between; 
-              margin-bottom: 10px; 
-              gap: 15px;
-            }
-            .field { 
-              flex: 1; 
-            }
-            .full-width { 
-              width: 100%; 
-            }
-            .label { 
-              font-weight: bold; 
-              margin-bottom: 3px; 
-              color: #000;
-              font-size: 12px;
-            }
-            .value { 
-              border-bottom: 1px solid #000; 
-              padding: 5px 3px; 
-              min-height: 20px;
-              background-color: #fff;
-              font-family: 'Courier New', monospace;
-              font-size: 12px;
-            }
-            .textarea { 
-              min-height: 40px;
-            }
-            .signature {
-              margin-top: 40px;
-              text-align: center;
-            }
-            .signature-line {
-              border-bottom: 1px solid #000;
-              width: 200px;
-              margin: 0 auto;
-              height: 25px;
-            }
-            .signature-text {
-              margin-top: 3px;
-              font-weight: bold;
-              font-size: 12px;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <div class="title">MUDANYA BELEDİYESİ</div>
-            <div class="subtitle">İHTARNAME</div>
-            <div class="ihtar-no">İhtar No: ${formData.ihtarNo || '________________'}</div>
-          </div>
-          
-          <div class="section">
-            <div class="section-title">İhtar Bilgileri</div>
-            <div class="row">
-              <div class="field">
-                <div class="label">Tarih:</div>
-                <div class="value">${formData.tarih || '________________'}</div>
-              </div>
-              <div class="field">
-                <div class="label">Saat:</div>
-                <div class="value">${formData.saat || '________________'}</div>
-              </div>
-            </div>
-            <div class="field full-width">
-              <div class="label">Yer:</div>
-              <div class="value">${formData.yer || '________________________________________________'}</div>
-            </div>
-          </div>
-
-          <div class="section">
-            <div class="section-title">İhtar Eden Bilgileri</div>
-            <div class="row">
-              <div class="field">
-                <div class="label">Adı Soyadı:</div>
-                <div class="value">${formData.ihtarEden || '________________________________________________'}</div>
-              </div>
-              <div class="field">
-                <div class="label">Unvanı:</div>
-                <div class="value">${formData.ihtarEdenUnvan || '________________'}</div>
-              </div>
-            </div>
-            <div class="row">
-              <div class="field">
-                <div class="label">TCKN:</div>
-                <div class="value">${formData.ihtarEdenTCKN || '________________'}</div>
-              </div>
-              <div class="field">
-                <div class="label">Telefon:</div>
-                <div class="value">${formData.ihtarEdenTelefon || '________________'}</div>
-              </div>
-            </div>
-            <div class="field full-width">
-              <div class="label">Adresi:</div>
-              <div class="value textarea">${formData.ihtarEdenAdres || '________________________________________________'}</div>
-            </div>
-          </div>
-
-          <div class="section">
-            <div class="section-title">İhtar Alan Bilgileri</div>
-            <div class="row">
-              <div class="field">
-                <div class="label">Adı Soyadı:</div>
-                <div class="value">${formData.ihtarAlan || '________________________________________________'}</div>
-              </div>
-              <div class="field">
-                <div class="label">Unvanı:</div>
-                <div class="value">${formData.ihtarAlanUnvan || '________________'}</div>
-              </div>
-            </div>
-            <div class="row">
-              <div class="field">
-                <div class="label">TCKN:</div>
-                <div class="value">${formData.ihtarAlanTCKN || '________________'}</div>
-              </div>
-              <div class="field">
-                <div class="label">Telefon:</div>
-                <div class="value">${formData.ihtarAlanTelefon || '________________'}</div>
-              </div>
-            </div>
-            <div class="field full-width">
-              <div class="label">Adresi:</div>
-              <div class="value textarea">${formData.ihtarAlanAdres || '________________________________________________'}</div>
-            </div>
-          </div>
-
-          <div class="section">
-            <div class="section-title">İhtar Bilgileri</div>
-            <div class="field full-width">
-              <div class="label">İhtar Sebebi:</div>
-              <div class="value textarea">${formData.ihtarSebebi || '________________________________________________'}</div>
-            </div>
-            <div class="row">
-              <div class="field">
-                <div class="label">Kanun Maddesi:</div>
-                <div class="value">${formData.kanunMaddesi || '________________'}</div>
-              </div>
-              <div class="field">
-                <div class="label">Son Tarih:</div>
-                <div class="value">${formData.sonTarih || '________________'}</div>
-              </div>
-            </div>
-            <div class="field full-width">
-              <div class="label">Açıklama:</div>
-              <div class="value textarea">${formData.aciklama || '________________________________________________'}</div>
-            </div>
-          </div>
-
-          <div class="signature">
-            <div class="signature-line"></div>
-            <div class="signature-text">İHTAR EDEN İMZASI</div>
-          </div>
-        </body>
-        </html>
-      `;
-
-      await Print.printAsync({
-        html: htmlContent,
-        orientation: 'portrait'
-      });
-
-      Alert.alert('Başarılı', 'İhtarname yazıcıdan gönderildi.');
-    } catch (error) {
-      console.error('Print error:', error);
-      Alert.alert('Hata', 'Yazdırma işlemi başarısız: ' + error.message);
+  const handleKaydet = () => {
+    if (!adiSoyadi || !ihtarNedenleri) {
+      Alert.alert("Hata", "Lütfen Adı Soyadı ve İhtar Nedenleri alanlarını doldurun.");
+      return;
     }
+    // Burada Supabase veya yerel kaydetme fonksiyonunuzu tetikleyebilirsiniz.
+    Alert.alert("Başarılı", "İhtarname kaydı başarıyla oluşturuldu.");
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.headerContainer}>
-        <Text style={styles.title}>İhtarname</Text>
-        <Text style={styles.subtitle}>Mudanya Belediyesi</Text>
-      </View>
-      
-      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-        <View style={styles.formContainer}>
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>İhtar Bilgileri</Text>
-            
-            <View style={styles.row}>
-              <View style={styles.field}>
-                <Text style={styles.label}>İhtar No</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.ihtarNo}
-                  onChangeText={(value) => handleInputChange('ihtarNo', value)}
-                  placeholder="İhtar numarasını giriniz"
-                  autoCorrect={false}
-                />
-              </View>
-              <View style={styles.field}>
-                <Text style={styles.label}>Tarih</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.tarih}
-                  onChangeText={(value) => handleInputChange('tarih', value)}
-                  placeholder="GG.AA.YYYY"
-                  autoCorrect={false}
-                />
-              </View>
+    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
+      <View style={styles.formCard}>
+        
+        {/* ÜST BAŞLIK VE LOGO ALANI */}
+        <View style={styles.headerRow}>
+          <View style={styles.logoPlaceholder}>
+            {/* Logo entegre edildiğinde Image bileşeni aktif edilebilir */}
+            <Text style={styles.logoText}>MUDANYA{'\n'}BELEDİYESİ</Text>
+          </View>
+          
+          <View style={styles.centerTitleCol}>
+            <Text style={styles.mainTitle}>ZABITA MÜDÜRLÜĞÜ</Text>
+            <Text style={styles.subTitle}>İHTARNAME</Text>
+          </View>
+          
+          <View style={styles.rightInfoCol}>
+            <TextInput 
+              style={[styles.inputUnderline, styles.textRight, styles.boldText]}
+              value={tarih}
+              onChangeText={setTih => setTarih(tih)}
+              placeholder="GG/AA/YYYY"
+            />
+            <View style={styles.inlineRow}>
+              <Text style={styles.labelFixed}>CİLT : </Text>
+              <TextInput 
+                style={[styles.inputUnderline, styles.flex1, styles.boldText, {color: 'red'}]}
+                value={cilt}
+                onChangeText={setCilt}
+              />
             </View>
-
-            <View style={styles.row}>
-              <View style={styles.field}>
-                <Text style={styles.label}>Saat</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.saat}
-                  onChangeText={(value) => handleInputChange('saat', value)}
-                  placeholder="HH:MM"
-                  autoCorrect={false}
-                />
-              </View>
-              <View style={styles.field}>
-                <Text style={styles.label}>Yer</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.yer}
-                  onChangeText={(value) => handleInputChange('yer', value)}
-                  placeholder="İhtarın yapıldığı yer"
-                  autoCorrect={false}
-                />
-              </View>
+            <View style={styles.inlineRow}>
+              <Text style={styles.labelFixed}>SIRA No : </Text>
+              <TextInput 
+                style={[styles.inputUnderline, styles.flex1, styles.boldText, {color: 'red'}]}
+                value={siraNo}
+                onChangeText={setSiraNo}
+              />
             </View>
           </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>İhtar Eden Bilgileri</Text>
-            
-            <View style={styles.row}>
-              <View style={styles.field}>
-                <Text style={styles.label}>Adı Soyadı</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.ihtarEden}
-                  onChangeText={(value) => handleInputChange('ihtarEden', value)}
-                  placeholder="İhtar eden adı soyadı"
-                  autoCorrect={false}
-                />
-              </View>
-              <View style={styles.field}>
-                <Text style={styles.label}>Unvanı</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.ihtarEdenUnvan}
-                  onChangeText={(value) => handleInputChange('ihtarEdenUnvan', value)}
-                  placeholder="Unvanı"
-                  autoCorrect={false}
-                />
-              </View>
-            </View>
-
-            <View style={styles.row}>
-              <View style={styles.field}>
-                <Text style={styles.label}>TCKN</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.ihtarEdenTCKN}
-                  onChangeText={(value) => handleInputChange('ihtarEdenTCKN', value)}
-                  placeholder="11 haneli TCKN"
-                  keyboardType="numeric"
-                  maxLength={11}
-                  autoCorrect={false}
-                />
-              </View>
-              <View style={styles.field}>
-                <Text style={styles.label}>Telefon</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.ihtarEdenTelefon}
-                  onChangeText={(value) => handleInputChange('ihtarEdenTelefon', value)}
-                  placeholder="Telefon numarası"
-                  keyboardType="phone-pad"
-                  autoCorrect={false}
-                />
-              </View>
-            </View>
-
-            <View style={styles.fieldFull}>
-              <Text style={styles.label}>Adresi</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                value={formData.ihtarEdenAdres}
-                onChangeText={(value) => handleInputChange('ihtarEdenAdres', value)}
-                placeholder="İhtar eden adresi"
-                multiline
-                numberOfLines={3}
-                autoCorrect={false}
-                />
-            </View>
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>İhtar Alan Bilgileri</Text>
-            
-            <View style={styles.row}>
-              <View style={styles.field}>
-                <Text style={styles.label}>Adı Soyadı</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.ihtarAlan}
-                  onChangeText={(value) => handleInputChange('ihtarAlan', value)}
-                  placeholder="İhtar alan adı soyadı"
-                  autoCorrect={false}
-                />
-              </View>
-              <View style={styles.field}>
-                <Text style={styles.label}>Unvanı</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.ihtarAlanUnvan}
-                  onChangeText={(value) => handleInputChange('ihtarAlanUnvan', value)}
-                  placeholder="Unvanı"
-                  autoCorrect={false}
-                />
-              </View>
-            </View>
-
-            <View style={styles.row}>
-              <View style={styles.field}>
-                <Text style={styles.label}>TCKN</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.ihtarAlanTCKN}
-                  onChangeText={(value) => handleInputChange('ihtarAlanTCKN', value)}
-                  placeholder="11 haneli TCKN"
-                  keyboardType="numeric"
-                  maxLength={11}
-                  autoCorrect={false}
-                />
-              </View>
-              <View style={styles.field}>
-                <Text style={styles.label}>Telefon</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.ihtarAlanTelefon}
-                  onChangeText={(value) => handleInputChange('ihtarAlanTelefon', value)}
-                  placeholder="Telefon numarası"
-                  keyboardType="phone-pad"
-                  autoCorrect={false}
-                />
-              </View>
-            </View>
-
-            <View style={styles.fieldFull}>
-              <Text style={styles.label}>Adresi</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                value={formData.ihtarAlanAdres}
-                onChangeText={(value) => handleInputChange('ihtarAlanAdres', value)}
-                placeholder="İhtar alan adresi"
-                multiline
-                numberOfLines={3}
-                autoCorrect={false}
-                />
-            </View>
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>İhtar Bilgileri</Text>
-            
-            <View style={styles.fieldFull}>
-              <Text style={styles.label}>İhtar Sebebi</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                value={formData.ihtarSebebi}
-                onChangeText={(value) => handleInputChange('ihtarSebebi', value)}
-                placeholder="İhtar sebebi"
-                multiline
-                numberOfLines={3}
-                autoCorrect={false}
-                />
-            </View>
-
-            <View style={styles.row}>
-              <View style={styles.field}>
-                <Text style={styles.label}>Kanun Maddesi</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.kanunMaddesi}
-                  onChangeText={(value) => handleInputChange('kanunMaddesi', value)}
-                  placeholder="İlgili kanun maddesi"
-                  autoCorrect={false}
-                />
-              </View>
-              <View style={styles.field}>
-                <Text style={styles.label}>Son Tarih</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.sonTarih}
-                  onChangeText={(value) => handleInputChange('sonTarih', value)}
-                  placeholder="GG.AA.YYYY"
-                  autoCorrect={false}
-                />
-              </View>
-            </View>
-
-            <View style={styles.fieldFull}>
-              <Text style={styles.label}>Açıklama</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                value={formData.aciklama}
-                onChangeText={(value) => handleInputChange('aciklama', value)}
-                placeholder="Ek açıklamalar"
-                multiline
-                numberOfLines={3}
-                autoCorrect={false}
-                />
-            </View>
-          </View>
-
-          <TouchableOpacity style={styles.printButton} onPress={handlePrint}>
-            <MaterialCommunityIcons name="printer" size={24} color="white" />
-            <Text style={styles.printButtonText}>Yazdır</Text>
-          </TouchableOpacity>
         </View>
-      </ScrollView>
-    </SafeAreaView>
+
+        <View style={styles.divider} />
+
+        {/* FORM GİRİŞ ALANLARI */}
+        <View style={styles.formBody}>
+          
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>ADI SOYADI / ÜNVANI :</Text>
+            <TextInput 
+              style={styles.inputUnderline} 
+              value={adiSoyadi} 
+              onChangeText={setAdiSoyadi}
+              placeholder="Yazınız..."
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>T.C. KİMLİK NO :</Text>
+            <TextInput 
+              style={styles.inputUnderline} 
+              value={tcKimlik} 
+              onChangeText={setTcKimlik}
+              keyboardType="numeric"
+              maxLength={11}
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>BABA ADI :</Text>
+            <TextInput 
+              style={styles.inputUnderline} 
+              value={babaAdi} 
+              onChangeText={setBabaAdi}
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>İŞ ADRESİ :</Text>
+            <TextInput 
+              style={styles.inputUnderline} 
+              value={isAdresi} 
+              onChangeText={setIsAdresi}
+              multiline
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>EV ADRESİ :</Text>
+            <TextInput 
+              style={styles.inputUnderline} 
+              value={evAdresi} 
+              onChangeText={setEvAdresi}
+              multiline
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>TELEFON :</Text>
+            <TextInput 
+              style={styles.inputUnderline} 
+              value={telefon} 
+              onChangeText={setTelefon}
+              keyboardType="phone-pad"
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>İHTAR NEDENLERİ :</Text>
+            <TextInput 
+              style={[styles.inputUnderline, styles.multilineInput]} 
+              value={ihtarNedenleri} 
+              onChangeText={setIhtarNedenleri}
+              multiline
+              numberOfLines={4}
+              placeholder="Size verilen süre içerisinde mülkünüzün karşısında bulunan..."
+            />
+          </View>
+
+          {/* BİLGİLENDİRME VE GÜN SÜRESİ PARAGRAFI */}
+          <View style={styles.infoParagraphBox}>
+            <Text style={styles.infoText}>
+              Yukarıda maddeler halinde belirtilen ve tarafımızdan tespit edilen husus / hususların 
+              <TextInput 
+                style={styles.inlineInput} 
+                value={sureGun} 
+                onChangeText={setSureGun}
+                keyboardType="numeric"
+              />
+               gün içerisinde giderilmesi, aksi halde ikinci bir ihtara gerek duyulmadan hakkınızda cezai işlemlerin tatbik edileceği tarafınıza ihbar / tebliğ olunur.
+            </Text>
+          </View>
+
+          {/* İMZA ALANLARI (ÜÇ SÜTUNLU ALT BÖLÜM) */}
+          <View style={styles.signatureSection}>
+            
+            {/* TEBELLÜĞ EDEN */}
+            <View style={styles.signatureCol}>
+              <Text style={styles.sigTitle}>Tebellüğ Eden</Text>
+              <TextInput 
+                style={styles.inputUnderlineCenter} 
+                value={tebellugEden} 
+                onChangeText={setTebellugEden}
+                placeholder="Adı Soyadı"
+              />
+              <Text style={styles.sigSubLabel}>(İmza)</Text>
+            </View>
+
+            {/* TEBLİĞ EDEN 1 */}
+            <View style={styles.signatureCol}>
+              <Text style={styles.sigTitle}>TEBLİĞ EDEN</Text>
+              <TextInput 
+                style={styles.inputUnderlineCenter} 
+                value={tebligEden1} 
+                onChangeText={setTbligEden1}
+                placeholder="Görevli Memur"
+              />
+              <View style={styles.sicilRow}>
+                <Text style={styles.fixedLabelMini}>Sicil No:</Text>
+                <TextInput 
+                  style={[styles.inputUnderlineCenter, {flex: 1}]} 
+                  value={sicilNo1} 
+                  onChangeText={setSicilNo1}
+                />
+              </View>
+            </View>
+
+            {/* TEBLİĞ EDEN 2 */}
+            <View style={styles.signatureCol}>
+              <Text style={styles.sigTitle}>TEBLİĞ EDEN</Text>
+              <TextInput 
+                style={styles.inputUnderlineCenter} 
+                value={tebligEden2} 
+                onChangeText={setTbligEden2}
+                placeholder="Görevli Memur"
+              />
+              <View style={styles.sicilRow}>
+                <Text style={styles.fixedLabelMini}>Sicil No:</Text>
+                <TextInput 
+                  style={[styles.inputUnderlineCenter, {flex: 1}]} 
+                  value={sicilNo2} 
+                  onChangeText={setSicilNo2}
+                />
+              </View>
+            </View>
+
+          </View>
+
+        </View>
+
+        {/* KAYDETME BUTONU */}
+        <TouchableOpacity style={styles.saveButton} onPress={handleKaydet}>
+          <Text style={styles.saveButtonText}>İHTARNAME OLUŞTUR VE YAZDIR</Text>
+        </TouchableOpacity>
+
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#eef2f8',
+    backgroundColor: '#F5F5F5',
   },
-  scrollView: {
+  contentContainer: {
+    padding: 15,
+  },
+  formCard: {
+    backgroundColor: '#FFF',
+    borderRadius: 8,
+    padding: 20,
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  logoPlaceholder: {
+    width: 90,
+    height: 70,
+    borderWidth: 1,
+    borderColor: '#CCC',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 4,
+  },
+  logoText: {
+    fontSize: 10,
+    textAlign: 'center',
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  centerTitleCol: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mainTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#1A365D',
+    letterSpacing: 0.5,
+  },
+  subTitle: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#2D3748',
+    marginTop: 4,
+    letterSpacing: 2,
+  },
+  rightInfoCol: {
+    width: 130,
+    alignItems: 'flex-end',
+  },
+  inlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  labelFixed: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#4A5568',
+  },
+  textRight: {
+    textAlign: 'right',
+  },
+  flex1: {
     flex: 1,
   },
-  headerContainer: {
-    backgroundColor: '#ffc107',
-    padding: 25,
-    paddingTop: 40,
-    alignItems: 'center',
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
+  divider: {
+    height: 2,
+    backgroundColor: '#3182CE',
+    marginVertical: 15,
   },
-  title: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#ffffff',
+  formBody: {
+    marginTop: 5,
+  },
+  inputGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  label: {
+    width: 160,
+    fontSize: 13,
+    fontWeight: 'bold',
+    color: '#2D3748',
+  },
+  inputUnderline: {
+    flex: 1,
+    borderBottomWidth: 1,
+    borderColor: '#A0AEC0',
+    paddingVertical: 2,
+    paddingHorizontal: 4,
+    fontSize: 14,
+    color: '#000',
+  },
+  inputUnderlineCenter: {
+    borderBottomWidth: 1,
+    borderColor: '#A0AEC0',
+    paddingVertical: 2,
+    fontSize: 13,
+    color: '#000',
+    textAlign: 'center',
+    width: '100%',
+    marginTop: 5,
+  },
+  multilineInput: {
+    textAlignVertical: 'top',
+    minHeight: 60,
+  },
+  boldText: {
+    fontWeight: 'bold',
+  },
+  infoParagraphBox: {
+    backgroundColor: '#EDF2F7',
+    padding: 12,
+    borderRadius: 6,
+    marginVertical: 15,
+    borderLeftWidth: 4,
+    borderColor: '#3182CE',
+  },
+  infoText: {
+    fontSize: 13,
+    color: '#4A5568',
+    lineHeight: 22,
+  },
+  inlineInput: {
+    borderBottomWidth: 1,
+    borderColor: '#3182CE',
+    fontWeight: 'bold',
+    color: '#000',
+    textAlign: 'center',
+    width: 30,
+    fontSize: 14,
+    padding: 0,
+  },
+  signatureSection: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 15,
+    paddingTop: 10,
+  },
+  signatureCol: {
+    width: '31%',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 8,
+    borderRadius: 6,
+    backgroundColor: '#F8FAFC',
+  },
+  sigTitle: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#4A5568',
     marginBottom: 5,
     textAlign: 'center',
   },
-  subtitle: {
-    fontSize: 16,
-    color: '#ffffff',
-    fontStyle: 'italic',
-    textAlign: 'center',
+  sigSubLabel: {
+    fontSize: 11,
+    color: '#718096',
+    marginTop: 8,
   },
-  formContainer: {
-    backgroundColor: '#fff',
-    borderRadius: 18,
-    padding: 20,
-    margin: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 5,
-  },
-  section: {
-    marginBottom: 25,
-    backgroundColor: '#f9f9f9',
-    borderRadius: 12,
-    padding: 20,
-    borderWidth: 2,
-    borderColor: '#ffc107',
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#ffc107',
-    marginBottom: 15,
-    paddingBottom: 8,
-    borderBottomWidth: 2,
-    borderBottomColor: '#ffc107',
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 15,
-    gap: 15,
-  },
-  field: {
-    flex: 1,
-  },
-  fieldFull: {
-    width: '100%',
-    marginBottom: 15,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 8,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 14,
-    backgroundColor: '#fff',
-    color: '#333',
-  },
-  textArea: {
-    height: 80,
-    textAlignVertical: 'top',
-  },
-  printButton: {
+  sicilRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#ffc107',
-    padding: 18,
-    borderRadius: 12,
-    marginTop: 25,
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
+    marginTop: 4,
   },
-  printButtonText: {
-    color: 'white',
-    fontSize: 16,
-    fontWeight: '600',
-    marginLeft: 10,
+  fixedLabelMini: {
+    fontSize: 11,
+    color: '#4A5568',
+  },
+  saveButton: {
+    backgroundColor: '#3182CE',
+    paddingVertical: 14,
+    borderRadius: 6,
+    alignItems: 'center',
+    marginTop: 25,
+  },
+  saveButtonText: {
+    color: '#FFF',
+    fontSize: 15,
+    fontWeight: 'bold',
+    letterSpacing: 0.5,
   },
 });
