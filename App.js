@@ -141,6 +141,11 @@ export default function App() {
     // 2. Supabase'den kullanıcıları getir ve anlık dinle
     const fetchUsers = async () => {
       const { data, error } = await supabase.from('users').select('*');
+      if (error) {
+        Alert.alert("Bağlantı Hatası", `Kullanıcılar çekilirken hata oluştu: ${error.message || JSON.stringify(error)}`);
+        console.error("Supabase'den kullanıcılar çekilemedi:", error);
+      }
+      
       if (!error && data) {
         const normalizedData = data.map(u => ({
           ...u,

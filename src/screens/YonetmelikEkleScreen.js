@@ -3,8 +3,8 @@ import { SafeAreaView, StyleSheet, Text, View, Pressable, TextInput, ScrollView,
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { getFontSize } from '../utils/responsive';
-
 import { supabase } from '../config/supabase';
+import { uploadFileToSupabase } from '../utils/storageHelper';
 
 export default function YonetmelikEkleScreen({ navigation }) {
   const [baslik, setBaslik] = useState('');
@@ -79,22 +79,12 @@ export default function YonetmelikEkleScreen({ navigation }) {
       const fileName = `yonetmelik_${Date.now()}_${cleanName}`;
 
       // 1. Supabase Storage'a Yükle
-      const formData = new FormData();
-      formData.append('file', {
-        uri: dosya.uri,
-        name: fileName,
-        type: dosya.mimeType || 'application/pdf',
-      });
-
-      const { data: uploadData, error: uploadError } = await supabase.storage
-        .from('yonetmelikler')
-        .upload(fileName, formData);
-
-      if (uploadError) throw uploadError;
-
-      const { data: { publicUrl: downloadURL } } = supabase.storage
-        .from('yonetmelikler')
-        .getPublicUrl(fileName);
+      const downloadURL = await uploadFileToSupabase(
+        'yonetmelikler',
+        fileName,
+        dosya.uri,
+        dosya.mimeType || 'application/pdf'
+      );
 
       const extension = dosya.name ? dosya.name.split('.').pop().toLowerCase() : '';
       const mimeType = dosya.mimeType || '';

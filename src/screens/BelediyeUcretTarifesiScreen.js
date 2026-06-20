@@ -13,6 +13,7 @@ import { captureRef } from 'react-native-view-shot';
 import { Asset } from 'expo-asset'; // Asset yüklemek için
 import * as FileSystem from 'expo-file-system/legacy';
 import { iller, ilceler } from '../utils/iller-ilceler'; // SDK 54+ için legacy moduna geçildi
+import { uploadFileToSupabase } from '../utils/storageHelper';
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -555,18 +556,12 @@ const BelediyeUcretTarifesiScreen = ({ navigation, user }) => {
         const safeSeriNo = String(seriNo).replace(/\//g, '_');
         const imgFileName = `onizleme_${safeSeriNo}_${Date.now()}.jpg`;
 
-        const imgFormData = new FormData();
-        imgFormData.append('file', {
-          uri: screenshotUri,
-          name: imgFileName,
-          type: 'image/jpeg',
-        });
-
-        const { error: uploadImgError } = await supabase.storage.from('tutanaklar').upload(imgFileName, imgFormData);
-        if (uploadImgError) throw uploadImgError;
-
-        const { data: { publicUrl } } = supabase.storage.from('tutanaklar').getPublicUrl(imgFileName);
-        imageDownloadURL = publicUrl;
+        imageDownloadURL = await uploadFileToSupabase(
+          'tutanaklar',
+          imgFileName,
+          screenshotUri,
+          'image/jpeg'
+        );
 
       } catch (shotErr) {
         console.warn("Ekran resmi yakalanamadı, işleme devam ediliyor:", shotErr);
@@ -660,17 +655,12 @@ const BelediyeUcretTarifesiScreen = ({ navigation, user }) => {
       const safeSeriNoForPdf = String(seriNo).replace(/\//g, '_');
       const pdfFileName = `tutanak_ucret_${safeSeriNoForPdf}_${Date.now()}.pdf`;
 
-      const pdfFormData = new FormData();
-      pdfFormData.append('file', {
-        uri: uri,
-        name: pdfFileName,
-        type: 'application/pdf',
-      });
-
-      const { error: uploadPdfError } = await supabase.storage.from('tutanaklar').upload(pdfFileName, pdfFormData);
-      if (uploadPdfError) throw uploadPdfError;
-
-      const { data: { publicUrl: pdfDownloadURL } } = supabase.storage.from('tutanaklar').getPublicUrl(pdfFileName);
+      const pdfDownloadURL = await uploadFileToSupabase(
+        'tutanaklar',
+        pdfFileName,
+        uri,
+        'application/pdf'
+      );
 
       // 3. Verileri ve PDF Bağlantısını Supabase'e Kaydet
       const yeniKayit = {

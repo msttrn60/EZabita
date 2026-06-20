@@ -11,6 +11,7 @@ import { getFontSize } from '../utils/responsive';
 // Veritabanı Importları
 import { supabase } from '../config/supabase';
 import { iller, ilceler } from '../utils/iller-ilceler';
+import { uploadFileToSupabase } from '../utils/storageHelper';
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -662,22 +663,12 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
 
       // 2. Supabase Storage'a Yükle
       const dosyaAdi = `Karar_${finalSeriNo.replace(/\//g, '_')}_${Date.now()}.pdf`;
-      const pdfFormData = new FormData();
-      pdfFormData.append('file', {
-        uri: uri,
-        name: dosyaAdi,
-        type: 'application/pdf',
-      });
-
-      const { data: uploadData, error: uploadError } = await supabase.storage
-        .from('tutanaklar')
-        .upload(dosyaAdi, pdfFormData);
-
-      if (uploadError) throw uploadError;
-
-      const { data: { publicUrl: pdfUrl } } = supabase.storage
-        .from('tutanaklar')
-        .getPublicUrl(dosyaAdi);
+      const pdfUrl = await uploadFileToSupabase(
+        'tutanaklar',
+        dosyaAdi,
+        uri,
+        'application/pdf'
+      );
 
       // 3. Veritabanına Kaydet
       const yeniKayit = {

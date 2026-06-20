@@ -3,6 +3,11 @@ import {
   SafeAreaView, StyleSheet, Text, View, FlatList, 
   TextInput, TouchableOpacity, KeyboardAvoidingView, 
   Platform, Image, Alert, Modal, Pressable
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { 
+  SafeAreaView, StyleSheet, Text, View, FlatList, 
+  TextInput, TouchableOpacity, KeyboardAvoidingView, 
+  Platform, Image, Alert, Modal, Pressable
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
@@ -12,6 +17,7 @@ import { supabase } from '../config/supabase';
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import { getFontSize } from '../utils/responsive';
+import { uploadFileToSupabase } from '../utils/storageHelper';
 
 const MESSAGES_KEY = '@ezabita_messages';
 const REACTION_EMOJIS = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
@@ -281,17 +287,12 @@ export default function MesajScreen({ user, users, navigation }) {
         const fileName = `${Date.now()}_${asset.name || 'file'}`;
 
         // Supabase Storage'a Yükle
-        const formData = new FormData();
-        formData.append('file', {
-          uri: asset.uri,
-          name: fileName,
-          type: asset.mimeType,
-        });
-
-        const { data, error } = await supabase.storage.from('mesaj_ekleri').upload(fileName, formData);
-        if (error) throw error;
-
-        const { data: { publicUrl: downloadURL } } = supabase.storage.from('mesaj_ekleri').getPublicUrl(fileName);
+        const downloadURL = await uploadFileToSupabase(
+          'mesaj_ekleri',
+          fileName,
+          asset.uri,
+          asset.mimeType || 'application/octet-stream'
+        );
 
         const type = asset.mimeType?.startsWith('image/') ? 'image' : 'pdf';
         

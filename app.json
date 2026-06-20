@@ -40,7 +40,15 @@
     },
     "owner": "e-zabitaa",
     "plugins": [
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ],
     "runtimeVersion": {
       "policy": "appVersion"

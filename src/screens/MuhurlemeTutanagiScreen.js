@@ -6,6 +6,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system';
 import { supabase } from '../config/supabase';
+import { uploadFileToSupabase } from '../utils/storageHelper';
 
 export default function MuhurlemeTutanagiScreen({ navigation, user, route }) {
   const [formData, setFormData] = useState({
@@ -302,22 +303,12 @@ export default function MuhurlemeTutanagiScreen({ navigation, user, route }) {
 
       // 2. Supabase Storage'a Yükle
       const dosyaAdi = `Muhurleme_${seriNo.replace(/\//g, '_')}_${Date.now()}.pdf`;
-      const pdfFormData = new FormData();
-      pdfFormData.append('file', {
-        uri: uri,
-        name: dosyaAdi,
-        type: 'application/pdf',
-      });
-
-      const { data: uploadData, error: uploadError } = await supabase.storage
-        .from('tutanaklar')
-        .upload(dosyaAdi, pdfFormData);
-
-      if (uploadError) throw uploadError;
-
-      const { data: { publicUrl: pdfUrl } } = supabase.storage
-        .from('tutanaklar')
-        .getPublicUrl(dosyaAdi);
+      const pdfUrl = await uploadFileToSupabase(
+        'tutanaklar',
+        dosyaAdi,
+        uri,
+        'application/pdf'
+      );
 
       // 3. Supabase'e Kaydet
       const yeniKayit = {
