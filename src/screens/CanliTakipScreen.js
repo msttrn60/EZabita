@@ -53,6 +53,7 @@ export default function CanliTakipScreen() {
         style={styles.map} 
         initialRegion={initialRegion}
         showsUserLocation={true}
+        toolbarEnabled={false}
       >
         {locations.map(locData => {
           const det = locData.detaylar || {};

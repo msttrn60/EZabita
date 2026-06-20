@@ -52,6 +52,7 @@ export default function SikayetHaritaScreen() {
         style={styles.map} 
         initialRegion={initialRegion}
         showsUserLocation={true}
+        toolbarEnabled={false}
       >
         {complaints.map(c => {
           const loc = c.detaylar.location;
