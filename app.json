@@ -41,6 +41,12 @@
     "owner": "e-zabitaa",
     "plugins": [
       "expo-asset"
-    ]
+    ],
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/eb8da416-7fc5-4319-a678-ce453f76c590"
+    }
   }
 }

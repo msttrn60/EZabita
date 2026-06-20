@@ -1,6 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import { useFonts, Roboto_400Regular, Roboto_500Medium, Roboto_700Bold } from '@expo-google-fonts/roboto';
 import * as SplashScreen from 'expo-splash-screen';
+import * as Updates from 'expo-updates';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { View, Alert, AppState } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
@@ -70,6 +71,29 @@ export default function App() {
   const timerRef = useRef(null);
   const orientation = useOrientation(); // Ekran yönünü takip etmek için hook
   const lastActiveTimeRef = useRef(Date.now());
+
+  // OTA Güncelleme Kontrolü
+  useEffect(() => {
+    async function onFetchUpdateAsync() {
+      try {
+        const update = await Updates.checkForUpdateAsync();
+        if (update.isAvailable) {
+          Alert.alert("Güncelleme İndiriliyor", "Yeni bir sürüm bulundu, lütfen bekleyin...", [], { cancelable: false });
+          await Updates.fetchUpdateAsync();
+          Alert.alert("Güncelleme Tamamlandı", "Uygulama yeniden başlatılıyor.", [
+            { text: "Tamam", onPress: () => Updates.reloadAsync() }
+          ]);
+        }
+      } catch (error) {
+        // Geliştirme ortamında veya hata durumunda sessizce geç
+        console.log("Güncelleme kontrol hatası: ", error);
+      }
+    }
+    // Sadece production'da güncelleme kontrolü yap
+    if (!__DEV__) {
+      onFetchUpdateAsync();
+    }
+  }, []);
 
   // Splash screen'i gizlemek için bir callback fonksiyonu.
   // Fontlar yüklendiğinde veya bir hata oluştuğunda çağrılır.
