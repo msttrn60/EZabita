@@ -787,8 +787,14 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
         </html>
       `;
 
-      // 1. PDF Oluştur
-      const { uri } = await Print.printToFileAsync({ html: htmlContent, base64: false });
+      // 1. PDF Oluştur (Web'de düzenleme yaparken yazdırma penceresini engelle)
+      let uri = null;
+      if (Platform.OS === 'web' && recordToEdit) {
+         console.log("Web ortamında düzenleme yapılıyor, yazdırma ekranı engellendi.");
+      } else {
+         const result = await Print.printToFileAsync({ html: htmlContent, base64: false });
+         uri = result.uri;
+      }
 
       let imageLocalUri = null;
       try {
@@ -818,12 +824,15 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
         }
         // 2. Supabase Storage'a Yükle
         const dosyaAdi = `Karar_${finalSeriNo.replace(/\//g, '_')}_${Date.now()}.pdf`;
-        const pdfUrl = await uploadFileToSupabase(
-          'tutanaklar',
-          dosyaAdi,
-          uri,
-          'application/pdf'
-        );
+        let pdfUrl = recordToEdit ? recordToEdit.pdf_uri : null;
+        if (uri) {
+          pdfUrl = await uploadFileToSupabase(
+            'tutanaklar',
+            dosyaAdi,
+            uri,
+            'application/pdf'
+          );
+        }
 
         let uploadedFotograflar = [...fotograflar];
         const photoUploadTasks = fotograflar.map((photoUri, index) => {
@@ -872,15 +881,16 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
            return;
         }
 
-        const filesToUpload = [
-          {
+        const filesToUpload = [];
+        if (uri) {
+          filesToUpload.push({
             localUri: uri,
             dosyaAdi: `Karar_${finalSeriNo.replace(/\//g, '_')}_${Date.now()}.pdf`,
             mimeType: 'application/pdf',
             dbField: 'pdf_uri',
             isArray: false
-          }
-        ];
+          });
+        }
 
         for (let i = 0; i < fotograflar.length; i++) {
           if (fotograflar[i] && !fotograflar[i].startsWith('http')) {
@@ -1424,7 +1434,7 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
             disabled={yukleniyor}
           >
             {yukleniyor ? <ActivityIndicator color="#fff" /> : <MaterialCommunityIcons name="content-save" size={24} color="white" />}
-            <Text style={styles.printButtonText}>{yukleniyor ? 'İŞLENİYOR...' : 'KAYDET VE YAZDIR'}</Text>
+            <Text style={styles.printButtonText}>{yukleniyor ? 'İŞLENİYOR...' : (recordToEdit ? 'DEĞİŞİKLİKLERİ KAYDET' : 'KAYDET VE YAZDIR')}</Text>
           </TouchableOpacity>
         </View>
         </ScrollView>
