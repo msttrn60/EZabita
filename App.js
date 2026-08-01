@@ -123,6 +123,40 @@ export default function App() {
 
   // Splash screen'i gizlemek için bir callback fonksiyonu.
   // Fontlar yüklendiğinde veya bir hata oluştuğunda çağrılır.
+  useEffect(() => {
+    // Bulletproof web font injection
+    if (Platform.OS === 'web') {
+      const injectFonts = () => {
+        const styleId = 'custom-web-fonts';
+        if (document.getElementById(styleId)) return;
+        const style = document.createElement('style');
+        style.id = styleId;
+        style.type = 'text/css';
+        style.textContent = `
+          @font-face {
+            font-family: 'MaterialCommunityIcons';
+            src: url('https://cdn.jsdelivr.net/npm/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf') format('truetype');
+          }
+          @font-face {
+            font-family: 'material-community';
+            src: url('https://cdn.jsdelivr.net/npm/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf') format('truetype');
+          }
+          @font-face {
+            font-family: 'Material Design Icons';
+            src: url('https://cdn.jsdelivr.net/npm/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf') format('truetype');
+          }
+        `;
+        document.body.appendChild(style);
+      };
+      
+      if (document.readyState === 'complete') {
+        injectFonts();
+      } else {
+        window.addEventListener('load', injectFonts);
+      }
+    }
+  }, []);
+
   const onLayoutRootView = useCallback(async () => {
     if (fontsLoaded || fontError) {
       await SplashScreen.hideAsync();
