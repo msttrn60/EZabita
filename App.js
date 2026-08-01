@@ -76,28 +76,8 @@ const mockUsers = [
 
 const Stack = createNativeStackNavigator();
 
-if (Platform.OS === 'web') {
-  const iconFontStyles = `@font-face {
-    src: url(https://cdn.jsdelivr.net/npm/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf);
-    font-family: MaterialCommunityIcons;
-  }
-  @font-face {
-    src: url(https://cdn.jsdelivr.net/npm/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf);
-    font-family: material-community;
-  }
-  @font-face {
-    src: url(https://cdn.jsdelivr.net/npm/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf);
-    font-family: "Material Design Icons";
-  }`;
-  const style = document.createElement('style');
-  style.type = 'text/css';
-  if (style.styleSheet) {
-    style.styleSheet.cssText = iconFontStyles;
-  } else {
-    style.appendChild(document.createTextNode(iconFontStyles));
-  }
-  document.head.appendChild(style);
-}
+// Removed manual CSS injection
+
 
 export default function App() {
   // Hook'lar her zaman en üst seviyede ve koşulsuz çağrılmalı.
@@ -106,6 +86,9 @@ export default function App() {
     'Roboto-Regular': Roboto_400Regular,
     'Roboto-Medium': Roboto_500Medium,
     'Roboto-Bold': Roboto_700Bold,
+    'MaterialCommunityIcons': require('@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf'),
+    'material-community': require('@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf'),
+    'Material Design Icons': require('@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf'),
   });
 
   const [user, setUser] = useState(null);
