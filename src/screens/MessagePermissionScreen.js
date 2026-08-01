@@ -44,24 +44,34 @@ export default function MessagePermissionScreen({ navigation, currentUser }) {
   };
 
   const bulkToggle = async (status) => {
+    const isMudur = currentUser?.rank === 'Zabıta Müdürü';
     Alert.alert(
       status ? 'Mesaj Bölümünü Aç' : 'Mesaj Bölümünü Kapat',
-      `Yönetici olmayan tüm kullanıcıların mesaj yazma yetkisini ${status ? 'açmak' : 'kapatmak'} istediğinizden emin misiniz?`,
+      `Tüm kullanıcıların (yetkiniz dahilindeki) mesaj yazma yetkisini ${status ? 'açmak' : 'kapatmak'} istediğinizden emin misiniz?`,
       [
         { text: 'İptal', style: 'cancel' },
         {
           text: 'Evet',
           onPress: async () => {
             setUpdating(true);
-            const { error } = await supabase
-              .from('users')
-              .update({ can_send_message: status })
-              .eq('admin', false);
+            const updateQuery = supabase.from('users').update({ can_send_message: status });
+            
+            if (isMudur) {
+              updateQuery.neq('username', currentUser?.username);
+            } else {
+              updateQuery.eq('admin', false);
+            }
+
+            const { error } = await updateQuery;
 
             if (error) {
               Alert.alert('Hata', `Toplu işlem başarısız oldu: ${error.message || error}`);
             } else {
-              setUsers(prev => prev.map(u => !u.admin ? { ...u, can_send_message: status } : u));
+              setUsers(prev => prev.map(u => {
+                if (u.username === currentUser?.username) return u;
+                if (!isMudur && u.admin) return u;
+                return { ...u, can_send_message: status };
+              }));
               Alert.alert('Başarılı', `Tüm standart kullanıcılar için mesaj yazma yetkisi ${status ? 'açıldı' : 'kapatıldı'}.`);
             }
             setUpdating(false);
@@ -98,21 +108,26 @@ export default function MessagePermissionScreen({ navigation, currentUser }) {
       </View>
 
       <ScrollView contentContainerStyle={styles.list}>
-        {users.map((user) => (
-          <View key={user.id} style={styles.userRow}>
-            <View style={styles.userInfo}>
-              <Text style={styles.userName}>{user.first_name} {user.last_name}</Text>
-              <Text style={styles.userMeta}>@{user.username} • {user.admin ? 'Yönetici' : 'Kullanıcı'}</Text>
+        {users.map((user) => {
+          const isMudur = currentUser?.rank === 'Zabıta Müdürü';
+          const isDisabled = (user.admin && !isMudur) || updating || user.username === currentUser?.username;
+
+          return (
+            <View key={user.id} style={styles.userRow}>
+              <View style={styles.userInfo}>
+                <Text style={styles.userName}>{user.first_name} {user.last_name}</Text>
+                <Text style={styles.userMeta}>@{user.username} • {user.admin ? 'Yönetici' : 'Kullanıcı'}</Text>
+              </View>
+              <Switch
+                value={user.can_send_message}
+                onValueChange={() => togglePermission(user.id, user.can_send_message)}
+                disabled={isDisabled}
+                trackColor={{ false: "#fee2e2", true: "#d1fae5" }}
+                thumbColor={user.can_send_message ? "#059669" : "#dc2626"}
+              />
             </View>
-            <Switch
-              value={user.can_send_message}
-              onValueChange={() => togglePermission(user.id, user.can_send_message)}
-              disabled={user.admin || updating}
-              trackColor={{ false: "#fee2e2", true: "#d1fae5" }}
-              thumbColor={user.can_send_message ? "#059669" : "#dc2626"}
-            />
-          </View>
-        ))}
+          );
+        })}
       </ScrollView>
     </SafeAreaView>
   );

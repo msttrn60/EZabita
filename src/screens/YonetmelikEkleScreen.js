@@ -1,3 +1,4 @@
+import { useTheme } from '../context/ThemeContext';
 import { useState } from 'react';
 import { SafeAreaView, StyleSheet, Text, View, Pressable, TextInput, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -7,6 +8,8 @@ import { supabase } from '../config/supabase';
 import { uploadFileToSupabase } from '../utils/storageHelper';
 
 export default function YonetmelikEkleScreen({ navigation }) {
+  const { theme, isDarkMode } = useTheme();
+  const styles = getStyles(theme, isDarkMode);
   const [baslik, setBaslik] = useState('');
   const [aciklama, setAciklama] = useState('');
   const [dosya, setDosya] = useState(null);
@@ -209,7 +212,7 @@ export default function YonetmelikEkleScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme, isDarkMode) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#eef2f8',
@@ -218,7 +221,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   card: {
-    backgroundColor: '#fff',
+    backgroundColor: theme.surface,
     borderRadius: 20,
     padding: 20,
     shadowColor: '#000',
@@ -230,7 +233,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: getFontSize(22),
     fontWeight: '700',
-    color: '#103d7d',
+    color: theme.primary,
     marginBottom: 20,
     textAlign: 'center',
   },
@@ -270,7 +273,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dosyaButtonText: {
-    color: '#103d7d',
+    color: theme.primary,
     fontWeight: '600', // Keep original fontWeight
     marginLeft: 10,
     fontSize: getFontSize(16),
@@ -282,11 +285,11 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   dosyaBilgiText: {
-    color: '#103d7d',
+    color: theme.primary,
     fontSize: getFontSize(14),
   },
   button: {
-    backgroundColor: '#103d7d',
+    backgroundColor: theme.primary,
     borderRadius: 18,
     paddingVertical: 16,
     alignItems: 'center',

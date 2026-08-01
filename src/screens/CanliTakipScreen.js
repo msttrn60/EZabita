@@ -1,9 +1,12 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { useTheme } from '../context/ThemeContext';
 import { SafeAreaView, StyleSheet, View, Text, ActivityIndicator, Dimensions } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { supabase } from '../config/supabase';
 
 export default function CanliTakipScreen() {
+  const { theme, isDarkMode } = useTheme();
+  const styles = getStyles(theme, isDarkMode);
   const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(true);
   const mapRef = useRef(null);
@@ -81,10 +84,10 @@ export default function CanliTakipScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme, isDarkMode) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff'
+    backgroundColor: theme.surface
   },
   center: {
     flex: 1,
@@ -103,7 +106,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     fontSize: 14,
     marginBottom: 5,
-    color: '#103d7d'
+    color: theme.primary
   },
   calloutText: {
     fontSize: 12,

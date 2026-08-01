@@ -1,9 +1,10 @@
 import 'react-native-url-polyfill/auto';
 import { useFonts, Roboto_400Regular, Roboto_500Medium, Roboto_700Bold } from '@expo-google-fonts/roboto';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Updates from 'expo-updates';
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { View, Alert, AppState } from 'react-native';
+import { View, Alert, AppState, Platform } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
@@ -11,6 +12,8 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { supabase } from './src/config/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage'; // Oturum için hala kullanılabilir
 import * as Location from 'expo-location';
+import { ThemeProvider } from './src/context/ThemeContext';
+import ErrorBoundary from './src/components/ErrorBoundary';
 
 // Ekran Importları
 import LoginScreen from './src/screens/LoginScreen';
@@ -33,6 +36,9 @@ import TakipScreen from './src/screens/TakipScreen';
 import SikayetScreen from './src/screens/SikayetScreen';
 import SikayetOlusturScreen from './src/screens/SikayetOlusturScreen';
 import SikayetDetayScreen from './src/screens/SikayetDetayScreen';
+import CreateUserScreen from './src/screens/CreateUserScreen';
+import UpdateUserScreen from './src/screens/UpdateUserScreen';
+import ReportScreen from './src/screens/ReportScreen';
 import IhtarnameScreen from './src/screens/IhtarnameScreen';
 import TebligScreen from './src/screens/TebligScreen';
 import ResimGoruntulemeScreen from './src/screens/ResimGoruntulemeScreen';
@@ -40,6 +46,20 @@ import MessagePermissionScreen from './src/screens/MessagePermissionScreen';
 import SikayetHaritaScreen from './src/screens/SikayetHaritaScreen';
 import CanliTakipScreen from './src/screens/CanliTakipScreen';
 import { useOrientation } from './src/utils/responsive';
+import MuhurlemeTutanagiScreen from './src/screens/MuhurlemeTutanagiScreen';
+import MuhurFekkiTutanagiScreen from './src/screens/MuhurFekkiTutanagiScreen';
+import MuhurAcmaTutanagiScreen from './src/screens/MuhurAcmaTutanagiScreen';
+import ElTutanagiScreen from './src/screens/ElTutanagiScreen';
+import MuhurlemeTebligatiScreen from './src/screens/MuhurlemeTebligatiScreen';
+import SendNotificationScreen from './src/screens/SendNotificationScreen';
+import BackupScreen from './src/screens/BackupScreen';
+import DilekceScreen from './src/screens/DilekceScreen';
+import PersonelMenuScreen from './src/screens/PersonelMenuScreen';
+import PersonelSemasiScreen from './src/screens/PersonelSemasiScreen';
+import PersonelIzinScreen from './src/screens/PersonelIzinScreen';
+import PersonelRaporScreen from './src/screens/PersonelRaporScreen';
+import GunlukYoklamaScreen from './src/screens/GunlukYoklamaScreen';
+import BolgeTelsizYonetimiScreen from './src/screens/BolgeTelsizYonetimiScreen';
 // Diğer ekran importları buraya eklenecek
 
 // Otomatik çıkış süresi (milisaniye cinsinden). Örn: 15 dakika
@@ -55,6 +75,21 @@ const mockUsers = [
 ];
 
 const Stack = createNativeStackNavigator();
+
+if (Platform.OS === 'web') {
+  const iconFontStyles = `@font-face {
+    src: url(https://cdn.jsdelivr.net/npm/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf);
+    font-family: MaterialCommunityIcons;
+  }`;
+  const style = document.createElement('style');
+  style.type = 'text/css';
+  if (style.styleSheet) {
+    style.styleSheet.cssText = iconFontStyles;
+  } else {
+    style.appendChild(document.createTextNode(iconFontStyles));
+  }
+  document.head.appendChild(style);
+}
 
 export default function App() {
   // Hook'lar her zaman en üst seviyede ve koşulsuz çağrılmalı.
@@ -276,12 +311,15 @@ export default function App() {
     );
     if (foundUser) {
       // Veritabanı formatını (snake_case) uygulama formatına (camelCase) dönüştür
+      const isVekil = foundUser.permissions?.vekalet_durumu?.active === true;
       const normalizedUser = {
         ...foundUser,
         firstName: foundUser.firstName || foundUser.first_name,
         lastName: foundUser.lastName || foundUser.last_name,
         canSendMessage: foundUser.can_send_message !== undefined ? foundUser.can_send_message : (foundUser.canSendMessage !== undefined ? foundUser.canSendMessage : true),
-        can_send_message: foundUser.can_send_message !== undefined ? foundUser.can_send_message : (foundUser.canSendMessage !== undefined ? foundUser.canSendMessage : true)
+        can_send_message: foundUser.can_send_message !== undefined ? foundUser.can_send_message : (foundUser.canSendMessage !== undefined ? foundUser.canSendMessage : true),
+        admin: isVekil ? true : foundUser.admin,
+        rank: isVekil ? 'Zabıta Müdürü' : foundUser.rank,
       };
       const newToken = Date.now().toString() + '-' + Math.random().toString(36).substr(2, 9);
       try {
@@ -361,12 +399,15 @@ export default function App() {
     if (user && allUsers.length > 0) {
       const updatedUser = allUsers.find(u => u.username === user.username);
       if (updatedUser) {
+        const isVekil = updatedUser.permissions?.vekalet_durumu?.active === true;
         const normalizedUser = {
           ...user,
           ...updatedUser,
           firstName: updatedUser.firstName || updatedUser.first_name,
           lastName: updatedUser.lastName || updatedUser.last_name,
-          canSendMessage: updatedUser.can_send_message !== undefined ? updatedUser.can_send_message : (updatedUser.canSendMessage !== undefined ? updatedUser.canSendMessage : true)
+          canSendMessage: updatedUser.can_send_message !== undefined ? updatedUser.can_send_message : (updatedUser.canSendMessage !== undefined ? updatedUser.canSendMessage : true),
+          admin: isVekil ? true : updatedUser.admin,
+          rank: isVekil ? 'Zabıta Müdürü' : updatedUser.rank,
         };
         // Yalnızca canSendMessage veya diğer önemli alanlar değiştiğinde state'i güncelle (sonsuz döngüyü önlemek için)
         if (
@@ -374,9 +415,10 @@ export default function App() {
           normalizedUser.admin !== user.admin ||
           normalizedUser.firstName !== user.firstName ||
           normalizedUser.lastName !== user.lastName ||
-          normalizedUser.rank !== user.rank
+          normalizedUser.rank !== user.rank ||
+          JSON.stringify(normalizedUser.permissions?.vekalet_durumu) !== JSON.stringify(user.permissions?.vekalet_durumu)
         ) {
-          console.log("Aktif kullanıcı verileri güncellendi:", normalizedUser.username, "canSendMessage:", normalizedUser.canSendMessage);
+          console.log("Aktif kullanıcı verileri güncellendi:", normalizedUser.username, "isVekil:", isVekil);
           setUser(normalizedUser);
         }
       }
@@ -391,12 +433,14 @@ export default function App() {
 
   // Fontlar yüklendiğinde (veya hata oluştuğunda) uygulamayı render et
   return (
-    <View style={{ flex: 1 }} onLayout={onLayoutRootView}>
-      <NavigationContainer>
-        <Stack.Navigator screenOptions={{ 
-          headerTintColor: '#103d7d'
-        }}>
-          {user === null ? (
+    <ThemeProvider>
+      <View style={{ flex: 1 }} onLayout={onLayoutRootView}>
+        <ErrorBoundary>
+          <NavigationContainer>
+            <Stack.Navigator screenOptions={{ 
+              headerTintColor: '#103d7d'
+            }}>
+              {user === null ? (
             <Stack.Screen name="Login" options={{ headerShown: false }}>
               {props => <LoginScreen {...props} users={allUsers} onLogin={handleLogin} />}
             </Stack.Screen>
@@ -412,11 +456,30 @@ export default function App() {
               <Stack.Screen name="Mesaj" options={{ title: 'Mesajlar' }}>
                 {props => <MesajScreen {...props} user={user} users={allUsers} />}
               </Stack.Screen>
-              <Stack.Screen name="YazilanCezalar" options={{ title: 'Yazılan Cezalar' }}>
+              <Stack.Screen name="YazilanCezalar" options={{ title: 'Yazılan Tutanaklar' }}>
                 {props => <YazilanCezalarScreen {...props} user={user} />}
               </Stack.Screen>
               <Stack.Screen name="CezaIslemleri" options={{ title: 'Ceza Tutanakları' }}>
                 {props => <CezaIslemleriScreen {...props} user={user} />}
+              </Stack.Screen>
+
+              <Stack.Screen name="PersonelMenu" options={{ headerShown: false }}>
+                {props => <PersonelMenuScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="PersonelSemasi" options={{ headerShown: false }}>
+                {props => <PersonelSemasiScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="PersonelIzin" options={{ headerShown: false }}>
+                {props => <PersonelIzinScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="PersonelRapor" options={{ headerShown: false }}>
+                {props => <PersonelRaporScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="GunlukYoklama" options={{ headerShown: false }}>
+                {props => <GunlukYoklamaScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="BolgeTelsizYonetimi" options={{ headerShown: false }}>
+                {props => <BolgeTelsizYonetimiScreen {...props} user={user} />}
               </Stack.Screen>
               <Stack.Screen 
                 name="BelediyeUcretTarifesi"
@@ -424,7 +487,10 @@ export default function App() {
               >
                 {props => <BelediyeUcretTarifesiScreen {...props} user={user} />}
               </Stack.Screen>
-              <Stack.Screen name="ExcelVeriGirisi" options={{ title: 'Excel Veri Girişi' }}>
+              <Stack.Screen name="Dilekce" options={{ title: 'Dilekçeler' }}>
+                {props => <DilekceScreen {...props} user={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="ExcelVeriGirisi" options={{ title: 'El Tutanağı' }}>
                 {props => <ExcelVeriGirisiScreen {...props} user={user} />}
               </Stack.Screen>
               <Stack.Screen name="IdariYaptirimKararTutanagi" options={{ title: 'İdari Yaptırım Karar Tutanağı' }}>
@@ -448,28 +514,40 @@ export default function App() {
               <Stack.Screen name="ElTutanagi" options={{ title: 'El Tutanağı' }}>
                 {props => <ElTutanagiScreen {...props} user={user} />}
               </Stack.Screen>
+              <Stack.Screen name="MuhurlemeTebligati" options={{ title: 'Mühürleme Tebligatı' }}>
+                {props => <MuhurlemeTebligatiScreen {...props} user={user} />}
+              </Stack.Screen>
               <Stack.Screen name="CezaTutanakSorgula" options={{ title: 'Ceza Tutanak Sorgula' }} component={CezaTutanakSorgulaScreen} />
               <Stack.Screen 
                 name="PDFGoruntuleme" 
                 options={{ title: 'PDF Görüntüleme' }} 
                 component={PDFGoruntulemeScreen} 
               />
-              <Stack.Screen 
-                name="ResimGoruntuleme" 
-                options={{ title: 'Resim Görüntüleme' }} 
-                component={ResimGoruntulemeScreen} 
-              />
-              <Stack.Screen name="Takip" options={{ title: 'Takip Edilecek İşler' }} component={TakipScreen} />
+              <Stack.Screen name="ResimGoruntuleme" options={{ title: 'Resim Görüntüleme' }} component={ResimGoruntulemeScreen} />
+              <Stack.Screen name="Takip" options={{ title: 'Takip Edilecek İşler' }}>
+                {props => <TakipScreen {...props} user={user} />}
+              </Stack.Screen>
               <Stack.Screen name="Sikayet">
                 {props => <SikayetScreen {...props} user={user} />}
               </Stack.Screen>
               <Stack.Screen name="SikayetOlustur" options={{ title: 'Şikayet Yönlendir' }} component={SikayetOlusturScreen} />
               <Stack.Screen name="SikayetDetay" options={{ title: 'Şikayet Detayı' }} component={SikayetDetayScreen} />
-              <Stack.Screen name="Teblig" options={{ title: 'Tebliğ Evrakları' }} component={TebligScreen} />
+              <Stack.Screen name="Teblig" options={{ title: 'Tebliğ Evrakları' }}>
+                {props => <TebligScreen {...props} user={user} />}
+              </Stack.Screen>
               <Stack.Screen name="BelediyeUcretTarifesiYazdir" options={{ title: 'Belediye Ücret Tarifesi Yazdır' }} component={BelediyeUcretTarifesiYazdirScreen} />
               <Stack.Screen name="UserManagement" options={{ title: 'Kullanıcı Yönetimi' }}>
                 {props => <UserManagementScreen {...props} currentUser={user} users={allUsers} addUser={handleAddUser} deleteUser={handleDeleteUser} />}
               </Stack.Screen>
+              <Stack.Screen name="CreateUser" options={{ title: 'Yeni Kullanıcı Oluştur' }}>
+                {props => <CreateUserScreen {...props} addUser={handleAddUser} users={allUsers} />}
+              </Stack.Screen>
+              <Stack.Screen name="UpdateUser" options={{ title: 'Personel Güncelle' }} component={UpdateUserScreen} />
+              <Stack.Screen name="SendNotificationScreen" options={{ title: 'Bildirim Gönder' }}>
+                {props => <SendNotificationScreen {...props} currentUser={user} />}
+              </Stack.Screen>
+              <Stack.Screen name="ReportScreen" options={{ title: 'Analiz ve Raporlama' }} component={ReportScreen} />
+              <Stack.Screen name="BackupScreen" options={{ title: 'Yedekleme ve Dışa Aktarma' }} component={BackupScreen} />
               <Stack.Screen name="UserProfile" options={{ title: 'Profilim' }}>
                 {(props) => <UserProfileScreen {...props} user={user} />}
               </Stack.Screen>
@@ -484,8 +562,10 @@ export default function App() {
               </Stack.Screen>
             </>
           )}
-        </Stack.Navigator>
-      </NavigationContainer>
-    </View>
+            </Stack.Navigator>
+          </NavigationContainer>
+        </ErrorBoundary>
+      </View>
+    </ThemeProvider>
   );
 }

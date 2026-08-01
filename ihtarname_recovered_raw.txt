@@ -1,0 +1,239 @@
+
+Created At: 2026-07-09T10:43:11Z
+Completed At: 2026-07-09T10:43:12Z
+File Path: `file:///d:/E-Zab%C4%B1ta/EZabita/src/screens/IhtarnameScreen.js`
+Total Lines: 970
+Total Bytes: 36577
+Showing lines 120 to 160
+The following code has been modified to include a line number before every line, in the format: <line_number>: <original_line>. Please note that any changes targeting the original code should remove the line number, colon, and leading space.
+120:       }
+121:       if (det.medya_urlleri) setMedyalar(det.medya_urlleri);
+122:     } else if (user) {
+123:       setTebligEden1(`${user?.firstName || user?.first_name || ''} ${user?.lastName || user?.last_name || ''}`.trim());
+124:       setSicilNo1(user?.sicil || '');
+125:       setRutbe1(user?.rank || '');
+126:     }
+127:     const fetchUsers = async () => {
+128:       try {
+129:         const { data } = await supabase.from('users').select('*');
+130:         if (data) setKullanicilar(data);
+131:       } catch (err) {}
+132:     };
+133:     fetchUsers();
+134:   }, [user, recordToEdit]);
+135: 
+136:   const generateSiraNo = async () => {
+137:     const currentYear = new Date().getFullYear();
+138:     const prefix = `${currentYear}/`;
+139:     try {
+140:       const { data, error } = await supabase
+141:         .from('tutanaklar')
+142:         .select('seri_no')
+143:         .eq('turu', 'İhtarname')
+144:         .ilike('seri_no', `${prefix}%`)
+145:         .order('seri_no', { ascending: false })
+146:         .limit(1);
+147: 
+148:       if (error) throw error;
+149: 
+150:       let nextSequence = 1;
+151:       if (data && data.length > 0 && data[0].seri_no) {
+152:         const numPart = data[0].seri_no.split('/')[1];
+153:         if (numPart && !isNaN(numPart) && !numPart.includes('OFF')) {
+154:           nextSequence = parseInt(numPart, 10) + 1;
+155:         }
+156:       }
+157:       return `${prefix}${nextSequence.toString().padStart(6, '0')}`;
+158:     } catch (err) {
+159:       const randomPart = Math.floor(100000 + Math.random() * 900000);
+160:       return `${prefix}OFF-${randomPart}`;
+The above content does NOT show the entire file contents. If you need to view any lines of the file which were not shown to complete your task, call this tool again to view those lines.
+
+Created At: 2026-07-09T10:43:17Z
+Completed At: 2026-07-09T10:43:17Z
+File Path: `file:///d:/E-Zab%C4%B1ta/EZabita/src/screens/IhtarnameScreen.js`
+Total Lines: 970
+Total Bytes: 36577
+Showing lines 400 to 500
+The following code has been modified to include a line number before every line, in the format: <line_number>: <original_line>. Please note that any changes targeting the original code should remove the line number, colon, and leading space.
+400:           filesToUpload.push({
+401:             localUri: imageLocalUri,
+402:             dosyaAdi: `onizleme_resmi_${finalSeriNo.replace(/\//g, '_')}_${Date.now()}.jpg`,
+403:             mimeType: 'image/jpeg',
+404:             dbField: 'onizleme_resmi',
+405:             isArray: false
+406:           });
+407:         }
+408: 
+409:         try {
+410:           let isUploadError = false;
+411:           let pdfDownloadUrl = null;
+412:           let onizlemeResmiUrl = null;
+413:           
+414:           for (let file of filesToUpload) {
+415:             try {
+416:                const url = await uploadFileToSupabase('tutanaklar', file.dosyaAdi, file.localUri, file.mimeType);
+417:                if (url) {
+418:                    if (file.isArray) uploadedMedyalar[file.index] = url;
+419:                    else if (file.dbField === 'pdf_uri') pdfDownloadUrl = url;
+420:                    else if (file.dbField === 'onizleme_resmi') onizlemeResmiUrl = url;
+421:                }
+422:             } catch(err) {
+423:                isUploadError = true;
+424:                break;
+425:             }
+426:           }
+427:           
+428:           if (isUploadError || !pdfDownloadUrl) throw new Error("Dosya Yükleme Hatası - Çevrimdışı moda geçiliyor");
+429: 
+430:           const yeniKayit = {
+431:             seri_no: finalSeriNo,
+432:             turu: 'İhtarname',
+433:             adi_soyadi: adiSoyadi,
+434:             tarih: tarih,
+435:             pdf_uri: pdfDownloadUrl,
+436:             onizleme_resmi: onizlemeResmiUrl,
+437:             detaylar: {
+438:             ...(recordToEdit ? recordToEdit.detaylar : {}),
+439:             cilt, tcKimlik, babaAdi, isAdresi, evAdresi, telefon, ihtarNedenleri, sureGun,
+440:             tebellugEden, tebellugEdenUnvan, tebellugEdenTc, tebligEden1, sicilNo1, rutbe1, tebligEden2, sicilNo2, rutbe2, medya_urlleri: uploadedMedyalar
+441:           }
+442:         };
+443: 
+444:         if (recordToEdit) {
+445:           const { error } = await supabase.from('tutanaklar').update(yeniKayit).eq('id', recordToEdit.id);
+446:           if (error) throw error;
+447:           
+448:           const durationDays = parseInt(sureGun, 10) || 3;
+449:           const trigger = new Date(new Date().getTime() + durationDays * 24 * 60 * 60 * 1000);
+450:           if (Notifications) {
+451:             try {
+452:               await Notifications.scheduleNotificationAsync({
+453:                 content: {
+454:                   title: "İhtarname Süresi Doldu!",
+455:                   body: `${adiSoyadi || 'İşletme'} için verdiğiniz ${sureGun} günlük süre doldu.`,
+456:                 },
+457:                 trigger,
+458:               });
+459:             } catch(e) { console.log('Notification schedule error (Expo Go):', e); }
+460:           }
+461: 
+462:           Alert.alert(
+463:             "Başarılı", 
+464:             `İhtarname başarıyla güncellendi.`,
+465:             [{ text: "Tamam", onPress: () => {
+466:                 if (recordToEdit) {
+467:                   navigation.goBack();
+468:                 } else {
+469:                   navigation.replace('YazilanCezalar');
+470:                 }
+471:                 if (Platform.OS !== 'web') Sharing.shareAsync(uri);
+472:             } }]
+473:           );
+474:         } else {
+475:           const { error } = await supabase.from('tutanaklar').insert([yeniKayit]);
+476:           if (error) throw error;
+477:           setSiraNo(finalSeriNo);
+478: 
+479:           const durationDays = parseInt(sureGun, 10) || 3;
+480:           const trigger = new Date(new Date().getTime() + durationDays * 24 * 60 * 60 * 1000);
+481:           if (Notifications) {
+482:             try {
+483:               await Notifications.scheduleNotificationAsync({
+484:                 content: {
+485:                   title: "İhtarname Süresi Doldu!",
+486:                   body: `${adiSoyadi || 'İşletme'} için verdiğiniz ${sureGun} günlük süre doldu.`,
+487:                 },
+488:                 trigger,
+489:               });
+490:             } catch(e) { console.log('Notification schedule error (Expo Go):', e); }
+491:           }
+492: 
+493:           Alert.alert(
+494:             "Başarılı", 
+495:             `İhtarname kaydı başarıyla oluşturuldu.\nSeri No: ${finalSeriNo}`,
+496:             [{ text: "Tamam", onPress: () => {
+497:                 navigation.replace('YazilanCezalar');
+498:                 if (Platform.OS !== 'web') Sharing.shareAsync(uri);
+499:             } }]
+500:           );
+The above content does NOT show the entire file contents. If you need to view any lines of the file which were not shown to complete your task, call this tool again to view those lines.
+
+Created At: 2026-07-09T10:45:31Z
+Completed At: 2026-07-09T10:45:32Z
+File Path: `file:///d:/E-Zab%C4%B1ta/EZabita/src/screens/IhtarnameScreen.js`
+Total Lines: 436
+Total Bytes: 12606
+Showing lines 120 to 140
+The following code has been modified to include a line number before every line, in the format: <line_number>: <original_line>. Please note that any changes targeting the original code should remove the line number, colon, and leading space.
+120:           <View style={styles.inputGroup}>
+121:             <Text style={styles.label}>İŞ ADRESİ :</Text>
+122:             <TextInput 
+123:               style={styles.inputUnderline} 
+124:               value={isAdresi} 
+125:               onChangeText={setIsAdresi}
+126:               multiline
+127:             />
+128:           </View>
+129: 
+130:           <View style={styles.inputGroup}>
+131:             <Text style={styles.label}>EV ADRESİ :</Text>
+132:             <TextInput 
+133:               style={styles.inputUnderline} 
+134:               value={evAdresi} 
+135:               onChangeText={setEvAdresi}
+136:               multiline
+137:             />
+138:           </View>
+139: 
+140:           <View style={styles.inputGroup}>
+The above content does NOT show the entire file contents. If you need to view any lines of the file which were not shown to complete your task, call this tool again to view those lines.
+
+Created At: 2026-07-09T10:45:37Z
+Completed At: 2026-07-09T10:45:37Z
+File Path: `file:///d:/E-Zab%C4%B1ta/EZabita/src/screens/IhtarnameScreen.js`
+Total Lines: 436
+Total Bytes: 12606
+Showing lines 1 to 40
+The following code has been modified to include a line number before every line, in the format: <line_number>: <original_line>. Please note that any changes targeting the original code should remove the line number, colon, and leading space.
+1: import React, { useState } from 'react';
+2: import { 
+3:   StyleSheet, 
+4:   Text, 
+5:   View, 
+6:   TextInput, 
+7:   ScrollView, 
+8:   TouchableOpacity, 
+9:   Alert,
+10:   Image
+11: } from 'react-native';
+12: 
+13: export default function IhtarnameEkleScreen() {
+14:   // Sabit metinler dışındaki tüm kalemle yazılan dinamik veri giriş alanları
+15:   const [tarih, setTarih] = useState('12/06/2026');
+16:   const [cilt, setCilt] = useState('A');
+17:   const [siraNo, setSiraNo] = useState('007748');
+18:   
+19:   const [adiSoyadi, setAdiSoyadi] = useState('');
+20:   const [tcKimlik, setTcKimlik] = useState('');
+21:   const [babaAdi, setBabaAdi] = useState('');
+22:   const [isAdresi, setIsAdresi] = useState('');
+23:   const [evAdresi, setEvAdresi] = useState('');
+24:   const [telefon, setTelefon] = useState('');
+25:   const [ihtarNedenleri, setIhtarNedenleri] = useState('');
+26:   const [sureGun, setSureGun] = useState('3');
+27:   
+28:   const [tebellugEden, setTebellugEden] = useState('');
+29:   const [tebligEden1, setTebligEden1] = useState('');
+30:   const [sicilNo1, setSicilNo1] = useState('');
+31:   const [tebligEden2, setTebligEden2] = useState('');
+32:   const [sicilNo2, setSicilNo2] = useState('');
+33: 
+34:   const handleKaydet = () => {
+35:     if (!adiSoyadi || !ihtarNedenleri) {
+36:       Alert.alert("Hata", "Lütfen Adı Soyadı ve İhtar Nedenleri alanlarını doldurun.");
+37:       return;
+38:     }
+39:     // Burada Supabase veya yerel kaydetme fonksiyonunuzu tetikleyebilirsiniz.
+40:     Alert.alert("Başarılı", "İhtarname kaydı başarıyla oluşturuldu.");
+The above content does NOT show the entire file contents. If you need to view any lines of the file which were not shown to complete your task, call this tool again to view those lines.

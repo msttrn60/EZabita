@@ -1,43 +1,12 @@
 import React, { useState, memo } from 'react';
+import { useTheme } from '../context/ThemeContext';
 import { View, Text, TextInput, ScrollView, SafeAreaView, StyleSheet, TouchableOpacity, Alert, Pressable, Platform } from 'react-native';
-import { Picker } from '@react-native-picker/picker';
+import ChoiceDropdown from '../components/ChoiceDropdown';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { supabase } from '../config/supabase';
 import { getFontSize } from '../utils/responsive';
 
-const ChoiceDropdown = memo(({ value, placeholder, options, onChange }) => {
-  const [open, setOpen] = useState(false);
 
-  return (
-    <View>
-      <Pressable style={styles.dropdownButton} onPress={() => setOpen((prev) => !prev)}>
-        <Text style={[styles.dropdownButtonText, !value && styles.dropdownPlaceholder]}>
-          {value || placeholder}
-        </Text>
-        <MaterialCommunityIcons name={open ? 'chevron-up' : 'chevron-down'} size={20} color="#103d7d" />
-      </Pressable>
-
-      {open ? (
-        <View style={styles.dropdownList}>
-          <ScrollView nestedScrollEnabled style={styles.dropdownScroll}>
-            {options.map((option, index) => (
-              <Pressable
-                key={`${option}-${index}`}
-                style={styles.dropdownItem}
-                onPress={() => {
-                  onChange(option);
-                  setOpen(false);
-                }}
-              >
-                <Text style={[styles.dropdownItemText, { fontSize: getFontSize(14) }]}>{option}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
-      ) : null}
-    </View>
-  );
-});
 
 const CezaTutanakSorgulaScreen = ({ navigation }) => {
   const [seriNo, setSeriNo] = useState('');
@@ -98,25 +67,12 @@ const CezaTutanakSorgulaScreen = ({ navigation }) => {
 
         <View style={styles.searchCard}>
           <Text style={styles.label}>Sorgulanacak Ceza Tutanağı Türü</Text>
-          {Platform.OS === 'ios' ? (
             <ChoiceDropdown
               value={seciliTutanaTuru}
               placeholder="Türü Seçiniz..."
               options={tutanakTurleri}
               onChange={setSeciliTutanaTuru}
             />
-          ) : (
-            <Picker
-              selectedValue={seciliTutanaTuru}
-              style={styles.picker}
-              onValueChange={(itemValue) => setSeciliTutanaTuru(itemValue)}
-            >
-              <Picker.Item label="Türü Seçiniz..." value="" />
-              {tutanakTurleri.map((tur, index) => (
-                <Picker.Item key={index} label={tur} value={tur} />
-              ))}
-            </Picker>
-          )}
         </View>
 
         <View style={styles.searchCard}>
@@ -153,7 +109,7 @@ const CezaTutanakSorgulaScreen = ({ navigation }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const getStyles = (theme, isDarkMode) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#eef2f8',
@@ -167,7 +123,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: getFontSize(24),
     fontWeight: '700',
-    color: '#103d7d',
+    color: theme.primary,
   },
   subtitle: {
     marginTop: 6,
@@ -175,7 +131,7 @@ const styles = StyleSheet.create({
     fontSize: getFontSize(15),
   },
   searchCard: {
-    backgroundColor: '#fff',
+    backgroundColor: theme.surface,
     borderRadius: 20,
     padding: 20,
     marginBottom: 20,
@@ -210,7 +166,7 @@ const styles = StyleSheet.create({
     fontSize: getFontSize(14), // Add fontSize for Picker
   },
   searchButton: {
-    backgroundColor: '#103d7d',
+    backgroundColor: theme.primary,
     borderRadius: 18,
     paddingVertical: 14,
     flexDirection: 'row',
@@ -224,7 +180,7 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   resultCard: {
-    backgroundColor: '#fff',
+    backgroundColor: theme.surface,
     borderRadius: 20,
     padding: 20,
     shadowColor: '#000',
@@ -244,7 +200,7 @@ const styles = StyleSheet.create({
   resultTitle: {
     fontSize: getFontSize(18),
     fontWeight: '700',
-    color: '#103d7d',
+    color: theme.primary,
     marginLeft: 12,
   },
   resultItem: {
@@ -259,11 +215,11 @@ const styles = StyleSheet.create({
     fontWeight: '600', // Keep original fontWeight
   },
   resultValue: {
-    color: '#103d7d',
+    color: theme.primary,
     fontWeight: '600', // Keep original fontWeight
   },
   viewButton: {
-    backgroundColor: '#103d7d',
+    backgroundColor: theme.primary,
     borderRadius: 18,
     paddingVertical: 14,
     flexDirection: 'row',
@@ -272,7 +228,7 @@ const styles = StyleSheet.create({
     marginTop: getFontSize(16),
   },
   shareButton: {
-    backgroundColor: '#103d7d',
+    backgroundColor: theme.primary,
     borderRadius: 14,
     paddingVertical: 12,
     flexDirection: 'row',
@@ -296,7 +252,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     fontSize: getFontSize(16),
     fontWeight: '600', // Keep original fontWeight
-    color: '#103d7d',
+    color: theme.primary,
   },
   pdfPlaceholderSubtext: {
     marginTop: 4,

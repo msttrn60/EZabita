@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useTheme } from '../context/ThemeContext';
 import { 
   SafeAreaView, StyleSheet, Text, View, FlatList, 
   TextInput, TouchableOpacity, KeyboardAvoidingView, 
@@ -18,6 +19,8 @@ const MESSAGES_KEY = '@ezabita_messages';
 const REACTION_EMOJIS = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
 
 export default function MesajScreen({ user, users, navigation }) {
+  const { theme, isDarkMode } = useTheme();
+  const styles = getStyles(theme, isDarkMode);
 
   console.log("MesajScreen user prop:", JSON.stringify(user));
   console.log("canSendMessage check:", user?.canSendMessage, "can_send_message:", user?.can_send_message);
@@ -217,7 +220,7 @@ export default function MesajScreen({ user, users, navigation }) {
       content: text.trim(),
       sender: {
         username: user.username,
-        fullName: `${user.firstName} ${user.lastName}`,
+        fullName: `${user?.firstName} ${user?.lastName}`,
       },
       attachment: attachment,
       read_by: [user.username],
@@ -583,7 +586,7 @@ export default function MesajScreen({ user, users, navigation }) {
           </View>
         )}
 
-        {(user?.canSendMessage !== false && user?.can_send_message !== false) ? (
+        {(user?.admin || user?.permissions?.canSendMessage) ? (
           <View style={styles.inputArea}>
             <TouchableOpacity onPress={handlePickDocument} style={styles.attachButton}>
               <MaterialCommunityIcons name="plus" size={28} color="#103d7d" />
@@ -619,10 +622,10 @@ export default function MesajScreen({ user, users, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme, isDarkMode) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#ffffff', // Beyaz Arka Plan
+    backgroundColor: theme.surface, // Beyaz Arka Plan
   },
   listContent: {
     padding: 10,
@@ -705,13 +708,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingTop: 8,
     paddingBottom: Platform.OS === 'android' ? 20 : 8, // Android'de biraz daha yukarı taşıyoruz
-    backgroundColor: '#ffffff',
+    backgroundColor: theme.surface,
     borderTopWidth: 1,
     borderTopColor: '#ddd',
   },
   input: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: theme.surface,
     borderRadius: 20,
     paddingHorizontal: 16,
     paddingVertical: 8,
@@ -725,7 +728,7 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   sendButton: {
-    backgroundColor: '#103d7d',
+    backgroundColor: theme.primary,
     width: 44,
     height: 44,
     borderRadius: 22,
@@ -756,7 +759,7 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: 10,
     fontSize: 14,
-    color: '#333',
+    color: theme.text,
     fontWeight: '500',
   },
   bubbleContainer: {
@@ -796,7 +799,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     position: 'absolute',
     bottom: -15,
-    backgroundColor: '#fff',
+    backgroundColor: theme.surface,
     borderRadius: 12,
     paddingHorizontal: 4,
     paddingVertical: 2,
@@ -827,7 +830,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   menuContent: {
-    backgroundColor: '#fff',
+    backgroundColor: theme.surface,
     borderRadius: 16,
     width: '80%',
     overflow: 'hidden',
@@ -837,7 +840,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: theme.border,
   },
   emojiButton: {
     padding: 4,
@@ -860,7 +863,7 @@ const styles = StyleSheet.create({
   },
   menuItemText: {
     fontSize: 16,
-    color: '#103d7d',
+    color: theme.primary,
     marginLeft: 12,
     fontWeight: '500',
   },
@@ -908,7 +911,7 @@ const styles = StyleSheet.create({
   },
   editingText: {
     fontSize: 12,
-    color: '#103d7d',
+    color: theme.primary,
     marginLeft: 5,
     fontStyle: 'italic',
   },

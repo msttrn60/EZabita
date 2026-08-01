@@ -1,0 +1,688 @@
+Created At: 2026-07-08T10:28:33Z
+Completed At: 2026-07-08T10:28:33Z
+File Path: `file:///d:/E-Zab%C4%B1ta/EZabita/src/screens/MuhurlemeTebligatiScreen.js`
+Total Lines: 680
+Total Bytes: 36042
+Showing lines 1 to 680
+The following code has been modified to include a line number before every line, in the format: <line_number>: <original_line>. Please note that any changes targeting the original code should remove the line number, colon, and leading space.
+1: import React, { useState, useEffect, useRef } from 'react';
+2: import { useTheme } from '../context/ThemeContext';
+3: import {  
+4:   StyleSheet, 
+5:   Text, 
+6:   View, 
+7:   TextInput, 
+8:   ScrollView, 
+9:   TouchableOpacity, 
+10:   Alert,
+11:   Platform,
+12:   Image,
+13:   KeyboardAvoidingView,
+14:   SafeAreaView,
+15:   ActivityIndicator
+16: } from 'react-native';
+17: import { supabase } from '../config/supabase';
+18: import { uploadFileToSupabase } from '../utils/storageHelper';
+19: import { captureRef } from 'react-native-view-shot';
+20: import { OfflineSyncService } from '../services/OfflineSyncService';
+21: import { mudanyaLogoBase64 } from '../utils/logos';
+22: import * as Location from 'expo-location';
+23: import * as Print from 'expo-print';
+24: import * as FileSystem from 'expo-file-system';
+25: import { MaterialCommunityIcons } from '@expo/vector-icons';
+26: import { Asset } from 'expo-asset';
+27: import ChoiceDropdown from '../components/ChoiceDropdown';
+28: import * as ImagePicker from 'expo-image-picker';
+29: 
+30: // Helper for escaping HTML
+31: const escapeHtml = (unsafe) => {
+32:   if (unsafe == null) return '';
+33:   return unsafe.toString()
+34:     .replace(/&/g, "&amp;")
+35:     .replace(/</g, "&lt;")
+36:     .replace(/>/g, "&gt;")
+37:     .replace(/"/g, "&quot;")
+38:     .replace(/'/g, "&#039;");
+39: };
+40: 
+41: 
+42: export default function MuhurlemeTebligatiScreen({ navigation, route, user }) {
+43:   const { theme, isDarkMode } = useTheme();
+44:   const styles = getStyles(theme, isDarkMode);
+45:   const { recordToEdit } = route?.params || {};
+46:   
+47:   const [tarih, setTarih] = useState(new Date().toLocaleDateString('tr-TR'));
+48:   const [cilt, setCilt] = useState('A');
+49:   const [siraNo, setSiraNo] = useState('Oto.');
+50:   
+51:   const [isyeriUnvani, setIsyeriUnvani] = useState('');
+52:   const [isyeriAdresi, setIsyeriAdresi] = useState('');
+53:   const [sahibiAdiSoyadi, setSahibiAdiSoyadi] = useState('');
+54:   const [sahibiTcKimlik, setSahibiTcKimlik] = useState('');
+55:   const [sahibiTel, setSahibiTel] = useState('');
+56:   const [kapatmaNedeni, setKapatmaNedeni] = useState('');
+57:   const [kapatmaMakam, setKapatmaMakam] = useState('');
+58:   const [kararTarihiSayisi, setKararTarihiSayisi] = useState('');
+59:   const [uygulanmaTarihi, setUygulanmaTarihi] = useState(new Date().toLocaleDateString('tr-TR'));
+60:   const [tebligTarihi, setTebligTarihi] = useState(new Date().toLocaleDateString('tr-TR'));
+61:   const [sureGun, setSureGun] = useState('3');
+62:   
+63:   const calculateUygulanmaTarihi = (gunStr, baslangicTarihi) => {
+64:     if (!gunStr) return '';
+65:     const g = parseInt(gunStr, 10);
+66:     const parts = baslangicTarihi.split('.');
+67:     let d = new Date();
+68:     if (parts.length === 3) {
+69:       d = new Date(parts[2], parts[1] - 1, parts[0]);
+70:     }
+71:     d.setDate(d.getDate() + g);
+72:     return d.toLocaleDateString('tr-TR');
+73:   };
+74: 
+75:   const handleSureGunChange = (text) => {
+76:     const gunStr = text.replace(/[^0-9]/g, '');
+77:     setSureGun(gunStr);
+78:     setUygulanmaTarihi(calculateUygulanmaTarihi(gunStr, tebligTarihi));
+79:   };
+80:   
+81:   const handleTebligTarihiChange = (text) => {
+82:     setTebligTarihi(text);
+83:     if (text.length === 10) {
+84:       setUygulanmaTarihi(calculateUygulanmaTarihi(sureGun, text));
+85:     }
+86:   };
+87:   const [tebellugEden, setTebellugEden] = useState('');
+88:   const [tebellugEdenUnvan, setTebellugEdenUnvan] = useState('');
+89:   const [tebellugEdenTc, setTebellugEdenTc] = useState('');
+90:   const [tebligEden1, setTebligEden1] = useState('');
+91:   const [sicilNo1, setSicilNo1] = useState('');
+92:   const [tebligEden2, setTebligEden2] = useState('');
+93:   const [sicilNo2, setSicilNo2] = useState('');
+94:   
+95:   const [rutbe1, setRutbe1] = useState('');
+96:   const [rutbe2, setRutbe2] = useState('');
+97:   const [kullanicilar, setKullanicilar] = useState([]);
+98:   const [medyalar, setMedyalar] = useState([]);
+99:   
+100:   const [yukleniyor, setYukleniyor] = useState(false);
+101:   const formRef = useRef(null);
+102: 
+103:   useEffect(() => {
+104:     if (user && !recordToEdit) {
+105:       setTebligEden1(`${user?.firstName || user?.first_name || ''} ${user?.lastName || user?.last_name || ''}`.trim());
+106:       setSicilNo1(user?.sicil || '');
+107:       setRutbe1(user?.rank || '');
+108:     }
+109: 
+110:     if (recordToEdit) {
+111:       setTarih(recordToEdit.detaylar?.tarih || recordToEdit.tarih || new Date().toLocaleDateString('tr-TR'));
+112:       setIsyeriUnvani(recordToEdit.detaylar?.isyeriUnvani || recordToEdit.adi_soyadi || '');
+113:       setSiraNo(recordToEdit.seri_no || '');
+114:       
+115:       if (recordToEdit.detaylar) {
+116:         setCilt(recordToEdit.detaylar.cilt || 'A');
+117:         setIsyeriAdresi(recordToEdit.detaylar.isyeriAdresi || '');
+118:         setSahibiAdiSoyadi(recordToEdit.detaylar.sahibiAdiSoyadi || '');
+119:         setSahibiTcKimlik(recordToEdit.detaylar.sahibiTcKimlik || '');
+120:         setSahibiTel(recordToEdit.detaylar.sahibiTel || '');
+121:         setKapatmaNedeni(recordToEdit.detaylar.kapatmaNedeni || '');
+122:         setKapatmaMakam(recordToEdit.detaylar.kapatmaMakam || '');
+123:         setKararTarihiSayisi(recordToEdit.detaylar.kararTarihiSayisi || '');
+124:         setUygulanmaTarihi(recordToEdit.detaylar.uygulanmaTarihi || new Date().toLocaleDateString('tr-TR'));
+125:         setTebligTarihi(recordToEdit.detaylar.tebligTarihi || new Date().toLocaleDateString('tr-TR'));
+126:         setSureGun(recordToEdit.detaylar.sureGun || '3');
+127:         setTebellugEden(recordToEdit.detaylar.tebellugEden || '');
+128:         setTebellugEdenUnvan(recordToEdit.detaylar.tebellugEdenUnvan || '');
+129:         setTebellugEdenTc(recordToEdit.detaylar.tebellugEdenTc || '');
+130:         
+131:         const t1 = recordToEdit.detaylar.tebligEden1 || '';
+132:         setTebligEden1(t1);
+133:         
+134:         const currentUserFullName = user ? `${user?.firstName || user?.first_name || ''} ${user?.lastName || user?.last_name || ''}`.trim() : '';
+135:         if (t1 === currentUserFullName && !recordToEdit.detaylar.rutbe1) {
+136:           setSicilNo1(user?.sicil || '');
+137:           setRutbe1(user?.rank || '');
+138:         } else {
+139:           setSicilNo1(recordToEdit.detaylar.sicilNo1 || '');
+140:           setRutbe1(recordToEdit.detaylar.rutbe1 || '');
+141:         }
+142:         
+143:         setTebligEden2(recordToEdit.detaylar.tebligEden2 || '');
+144:         setSicilNo2(recordToEdit.detaylar.sicilNo2 || '');
+145:         setRutbe2(recordToEdit.detaylar.rutbe2 || '');
+146:         setMedyalar(recordToEdit.detaylar.medya_urlleri || []);
+147:       }
+148:     }
+149:     
+150:     const fetchUsers = async () => {
+151:       try {
+152:         const { data } = await supabase.from('users').select('*');
+153:         if (data) setKullanicilar(data);
+154:       } catch (err) {}
+155:     };
+156:     fetchUsers();
+157:   }, [user]);
+158: 
+159:   const pickMedia = async () => {
+160:     try {
+161:       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+162:       if (status !== 'granted') {
+163:         Alert.alert('İzin Reddedildi', 'Medya galerisine erişim izni gereklidir.');
+164:         return;
+165:       }
+166:       const result = await ImagePicker.launchImageLibraryAsync({
+167:         mediaTypes: ImagePicker.MediaTypeOptions.All,
+168:         quality: 0.5,
+169:         allowsMultipleSelection: true,
+170:       });
+171:       if (!result.canceled && result.assets) {
+172:         setMedyalar(prev => [...prev, ...result.assets.map(a => a.uri)]);
+173:       }
+174:     } catch (error) {
+175:       console.warn("Medya seçilirken hata:", error);
+176:     }
+177:   };
+178: 
+179:   const handleKaydet = async () => {
+180:     if (!sahibiAdiSoyadi || !kapatmaNedeni) {
+181:       Alert.alert("Hata", "Lütfen Sahibinin Adı Soyadı ve Kapatma Nedeni alanlarını doldurun.");
+182:       return;
+183:     }
+184: 
+185:     setYukleniyor(true);
+186:     try {
+187:       let { status } = await Location.requestForegroundPermissionsAsync();
+188:       let locationStr = "Konum alınamadı";
+189:       if (status === 'granted') {
+190:         try {
+191:           let location = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+192:           locationStr = `${location.coords.latitude}, ${location.coords.longitude}`;
+193:         } catch(e) {
+194:           console.warn("Konum alınırken hata:", e);
+195:         }
+196:       }
+197: 
+198:       
+199:         let finalSeriNo = siraNo;
+200:         const currentYear = new Date().getFullYear();
+201:         const prefix = `${currentYear}/`;
+202: 
+203:         // Capture Thumbnail
+204:         let imageLocalUri = null;
+205:         if (Platform.OS !== 'web') {
+206:           try {
+207:             imageLocalUri = await captureRef(formRef, { format: "jpg", quality: 0.8 });
+208:           } catch (shotErr) {
+209:             console.warn("Ekran resmi yakalanamadı:", shotErr);
+210:           }
+211:         }
+212: 
+213: 
+214:       const generateSiraNo = async () => {
+215:         try {
+216:           const { data, error } = await supabase
+217:             .from('tutanaklar')
+218:             .select('seri_no')
+219:             .eq('turu', 'Mühürleme Tebligatı')
+220:             .ilike('seri_no', `${prefix}%`)
+221:             .order('seri_no', { ascending: false })
+222:             .limit(1);
+223: 
+224:           if (error) throw error;
+225: 
+226:           let nextSequence = 1;
+227:           if (data && data.length > 0 && data[0].seri_no) {
+228:             const numPart = data[0].seri_no.split('/')[1];
+229:             if (numPart && !isNaN(numPart) && !numPart.includes('OFF')) {
+230:               nextSequence = parseInt(numPart, 10) + 1;
+231:             }
+232:           }
+233:           return `${prefix}${nextSequence.toString().padStart(6, '0')}`;
+234:         } catch (err) {
+235:           const randomPart = Math.floor(100000 + Math.random() * 900000);
+236:           return `${prefix}OFF-${randomPart}`;
+237:         }
+238:       };
+239: 
+240:       if (!recordToEdit) {
+241:         finalSeriNo = await generateSiraNo();
+242:         if (!finalSeriNo.includes('OFF-')) {
+243:           let isUnique = false;
+244:           let retries = 0;
+245:           while (!isUnique && retries < 5) {
+246:             const { data } = await supabase
+247:               .from('tutanaklar')
+248:               .select('id')
+249:               .eq('turu', 'Mühürleme Tebligatı')
+250:               .eq('seri_no', finalSeriNo)
+251:               .limit(1);
+252:               
+253:             if (data && data.length > 0) {
+254:               const numPart = finalSeriNo.split('/')[1];
+255:               const nextSequence = parseInt(numPart, 10) + 1;
+256:               finalSeriNo = `${prefix}${nextSequence.toString().padStart(6, '0')}`;
+257:               retries++;
+258:               await new Promise(res => setTimeout(res, Math.random() * 400 + 200));
+259:             } else {
+260:               isUnique = true;
+261:             }
+262:           }
+263:         }
+264:       }
+265:       setSiraNo(finalSeriNo);
+266: 
+267:       const logoDataUri = `data:image/png;base64,${mudanyaLogoBase64}`;
+268: 
+269:       let filesToUpload = [];
+270:       let uploadedMedyalar = [...medyalar];
+271: 
+272:       for (let i = 0; i < uploadedMedyalar.length; i++) {
+273:         if (!uploadedMedyalar[i].startsWith('http')) {
+274:           const actualExt = uploadedMedyalar[i].endsWith('.mp4') || uploadedMedyalar[i].includes('video') ? 'mp4' : 'jpg';
+275:           const actualMime = actualExt === 'mp4' ? 'video/mp4' : 'image/jpeg';
+276:           const actualFileName = `Medya_${Date.now()}_${i}.${actualExt}`;
+277:           filesToUpload.push({
+278:             localUri: uploadedMedyalar[i],
+279:             dosyaAdi: actualFileName,
+280:             mimeType: actualMime,
+281:             dbField: 'detaylar.medya_urlleri',
+282:             isArray: true,
+283:             index: i
+284:           });
+285:         }
+286:       }
+287: 
+288:       const htmlContent = `
+289:         <!DOCTYPE html>
+290:         <html>
+291:         <head>
+292:           <meta charset="utf-8" />
+293:           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no" />
+294:           <style>
+295:             body { font-family: Arial, sans-serif; margin: 0; padding: 20px; font-size: 14px; background-color: #fff; color: #000; }
+296:             .header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 10px; margin-bottom: 20px; }
+297:             .header-left { width: 30%; text-align: left; }
+298:             .header-center { width: 40%; text-align: center; }
+299:             .header-right { width: 30%; text-align: right; font-weight: bold; font-size: 18px; color: #dc2626; }
+300:             .title-main { font-size: 18px; font-weight: bold; margin-bottom: 5px; color: #000; }
+301:             .title-sub { font-size: 16px; color: #000; }
+302:             .row { display: flex; margin-bottom: 8px; align-items: flex-start; }
+303:             .label { width: 320px; font-weight: bold; font-size: 14px; text-transform: uppercase; color: #000; }
+304:             .colon { width: 20px; text-align: center; font-weight: bold; color: #000; }
+305:             .value { flex: 1; border-bottom: 1px dotted #000; padding-bottom: 2px; font-size: 16px; font-family: 'Courier New', Courier, monospace; font-style: italic; font-weight: bold; color: #1e3a8a; }
+306:             .value-container { flex: 1; display: flex; align-items: center; }
+307:             .paragraph { margin-top: 30px; line-height: 1.8; text-indent: 40px; text-align: justify; font-size: 15px; color: #000; }
+308:             .signature-section { display: flex; justify-content: space-between; margin-top: 40px; font-size: 14px; font-weight: bold; text-align: center; }
+309:             .sig-box { width: 25%; }
+310:             .sig-title { text-decoration: underline; margin-bottom: 10px; color: #000; }
+311:             .sig-text { font-family: 'Courier New', Courier, monospace; font-style: italic; color: #1e3a8a; font-size: 16px; margin-bottom: 5px; }
+312:             .sub-label { font-weight: bold; font-size: 14px; text-transform: uppercase; color: #000; margin-left: 20px; }
+313:           </style>
+314:         </head>
+315:         <body>
+316:           <div class="header">
+317:             <div class="header-left" style="text-align: center; width: 100px;">
+318:               <img src="${logoDataUri}" style="width: 80px; height: auto;" /><br>
+319:               <span style="font-size: 11px; font-weight: bold; color: #103d7d; line-height: 1.2; display: inline-block; margin-top: 5px;">MUDANYA<br>BELEDİYESİ</span>
+320:             </div>
+321:             <div class="header-center"><div class="title-main">ZABITA MÜDÜRLÜĞÜ</div><div class="title-sub">İŞYERİ KAPATMA / MÜHÜRLEME TEBLİGATI</div></div>
+322:             <div class="header-right"><span style="color: #000;">№</span> &nbsp;&nbsp; ${finalSeriNo}</div>
+323:           </div>
+324:           
+325:           <div class="row" style="margin-top: 30px;"><div class="label">KAPATILACAK YERİN ÜNVANI</div><div class="colon">:</div><div class="value">${escapeHtml(isyeriUnvani)}</div></div>
+326:           <div class="row"><div class="label">KAPATILACAK YERİN ADRESİ</div><div class="colon">:</div><div class="value">${escapeHtml(isyeriAdresi)}</div></div>
+327:           
+328:           <div class="row" style="margin-top: 15px;"><div class="label" style="text-decoration: underline; width: 100%;">KAPATILACAK YERİN SAHİBİNİN / SORUMLUSUNUN</div></div>
+329:           <div class="row">
+330:             <div class="label" style="padding-left: 0px;">ADI SOYADI</div><div class="colon">:</div>
+331:             <div class="value-container">
+332:                <div class="value">${escapeHtml(sahibiAdiSoyadi)}</div>
+333:                <div style="font-weight: bold; margin-left: 10px; margin-right: 5px;">Tel=</div>
+334:                <div class="value" style="flex: 0.5;">${escapeHtml(sahibiTel)}</div>
+335:             </div>
+336:           </div>
+337:           <div class="row"><div class="label">T.C. KİMLİK NO.</div><div class="colon">:</div><div class="value">${escapeHtml(sahibiTcKimlik)}</div></div>
+338:           <div class="row"><div class="label">KAPATMA / MÜHÜRLEME NEDENİ</div><div class="colon">:</div><div class="value">${escapeHtml(kapatmaNedeni)}</div></div>
+339:           <div class="row"><div class="label">KAPATMA KARARI VEREN MAKAM</div><div class="colon">:</div><div class="value">${escapeHtml(kapatmaMakam)}</div></div>
+340:           <div class="row"><div class="label">KARAR TARİHİ VE KARAR SAYISI</div><div class="colon">:</div><div class="value">${escapeHtml(kararTarihiSayisi)}</div></div>
+341: 
+342:           <div class="paragraph">
+343:             İşletmekte olduğunuz işyeriniz hakkında yukarıda gerekli bilgileri verilen kapatma/mühürleme kararı 
+344:             <span style="font-weight: bold; color: #1e3a8a;">${escapeHtml(uygulanmaTarihi)}</span> tarihinde uygulanacağından dolayı, işyerinizden gerekli tedbirleri almanız ve kapatılmaya / 
+345:             mühürlemeye hazır bulundurmanız hususu tarafınıza tebliğ olunur.
+346:           </div>
+347:           
+348:           <div class="signature-section" style="margin-top: 50px;">
+349:             <div class="sig-box">
+350:                <div class="sig-title" style="text-decoration: none;">TEBELLÜĞ EDEN</div>
+351:                <div class="sig-text">${escapeHtml(tebellugEden)}</div>
+352:             </div>
+353:             <div class="sig-box">
+354:                <div class="sig-title" style="text-decoration: none;">TEBLİĞ TARİHİ</div>
+355:                <div class="sig-text">${escapeHtml(tebligTarihi)}</div>
+356:             </div>
+357:             <div class="sig-box">
+358:                <div class="sig-title" style="text-decoration: none;">TEBLİĞ EDEN</div>
+359:                <div class="sig-text">${escapeHtml(tebligEden1)}</div>
+360:                <div class="sig-text">${escapeHtml(rutbe1)}</div>
+361:                <div class="sig-text">${escapeHtml(sicilNo1)}</div>
+362:             </div>
+363:             <div class="sig-box">
+364:                <div class="sig-title" style="text-decoration: none;">TEBLİĞ EDEN</div>
+365:                <div class="sig-text">${escapeHtml(tebligEden2)}</div>
+366:                <div class="sig-text">${escapeHtml(rutbe2)}</div>
+367:                <div class="sig-text">${escapeHtml(sicilNo2)}</div>
+368:             </div>
+369:           </div>
+370:         </body>
+371:         </html>
+372:       `;
+373: 
+374:       
+375:       let uri = null;
+376:       if (Platform.OS !== 'web') {
+377:         const printResult = await Print.printToFileAsync({ html: htmlContent });
+378:         uri = printResult.uri;
+379:         filesToUpload.push({
+380:           localUri: uri,
+381:           dosyaAdi: `MuhurlemeTebligati_${finalSeriNo.replace(/\/g, '_')}_${Date.now()}.pdf`,
+382:           mimeType: 'application/pdf',
+383:           dbField: 'pdf_uri',
+384:           isArray: false
+385:         });
+386:         
+387:         if (imageLocalUri) {
+388:           filesToUpload.push({
+389:             localUri: imageLocalUri,
+390:             dosyaAdi: `onizleme_${finalSeriNo.replace(/\/g, '_')}_${Date.now()}.jpg`,
+391:             mimeType: 'image/jpeg',
+392:             dbField: 'onizleme_resmi',
+393:             isArray: false
+394:           });
+395:         }
+396:       }
+397: 
+398:       const offlineKayit = {
+399:         seri_no: finalSeriNo,
+400:         turu: 'Mühürleme Tebligatı',
+401:         onizleme_resmi: imageLocalUri,
+402: 
+403:         adi_soyadi: isyeriUnvani,
+404:         tarih: tarih,
+405:         yazan_kullanici: user?.username,
+406:         detaylar: {
+407:           ...(recordToEdit ? recordToEdit.detaylar : {}),
+408:           isyeriUnvani, isyeriAdresi, sahibiAdiSoyadi, sahibiTcKimlik, sahibiTel, kapatmaNedeni, kapatmaMakam, kararTarihiSayisi, uygulanmaTarihi, tebligTarihi, sureGun,
+409:           tebellugEden, tebellugEdenUnvan, tebellugEdenTc, tebligEden1, sicilNo1, rutbe1, tebligEden2, sicilNo2, rutbe2,
+410:           medya_urlleri: uploadedMedyalar, // temporary, will be updated online or preserved for offline
+411:           konum: locationStr,
+412:           status: recordToEdit?.detaylar?.status || 'Devam Ediyor'
+413:         }
+414:       };
+415: 
+416:       try {
+417:         
+418:         let isUploadError = false;
+419:         let pdfUrl = null;
+420:         let onizlemeUrl = null;
+421: 
+422:         for (let file of filesToUpload) {
+423:           try {
+424:              const url = await uploadFileToSupabase('tutanaklar', file.dosyaAdi, file.localUri, file.mimeType);
+425:              if (url) {
+426:                if (file.dbField === 'pdf_uri') pdfUrl = url;
+427:                else if (file.dbField === 'onizleme_resmi') onizlemeUrl = url;
+428:                else if (file.isArray) uploadedMedyalar[file.index] = url;
+429:              }
+430:           } catch(err) {
+431:              isUploadError = true;
+432:              break;
+433:           }
+434:         }
+435:         
+436:         if (isUploadError) throw new Error("Dosya Yükleme Hatası - Çevrimdışı moda geçiliyor");
+437: 
+438:         const yeniKayit = { ...offlineKayit, pdf_uri: pdfUrl };
+439:         if (onizlemeUrl) yeniKayit.onizleme_resmi = onizlemeUrl;
+440: 
+441:         yeniKayit.detaylar.medya_urlleri = uploadedMedyalar;
+442: 
+443:         if (recordToEdit) {
+444:           const { error: updateError } = await supabase.from('tutanaklar').update(yeniKayit).eq('id', recordToEdit.id);
+445:           if (updateError) throw updateError;
+446:         } else {
+447:           const { error: insertError } = await supabase.from('tutanaklar').insert([yeniKayit]);
+448:           if (insertError) throw insertError;
+449:         }
+450:       } catch (e) {
+451:         console.log("Online kayıt başarısız, kuyruğa alınıyor: ", e);
+452:         if (recordToEdit) {
+453:            Alert.alert('Hata', 'Güncelleme işlemi çevrimdışı yapılamaz. Lütfen internet bağlantınızı kontrol edin.');
+454:            setYukleniyor(false);
+455:            return;
+456:         }
+457: 
+458:         const syncTask = {
+459:            turu: 'Mühürleme Tebligatı',
+460:            yeniKayit: offlineKayit,
+461:            filesToUpload: filesToUpload
+462:         };
+463:         
+464:         await OfflineSyncService.saveToQueue(syncTask);
+465:         Alert.alert("Çevrimdışı Kaydedildi", "İnternet bağlantısı kurulamadı. Kaydınız cihaza kaydedildi, internet geldiğinde otomatik yüklenecektir.");
+466:       }
+467: 
+468:       navigation.replace('YazilanCezalar');
+469:     } catch (e) {
+470:       console.error(e);
+471:       Alert.alert("Hata", "İşlem başarısız: " + e.message);
+472:     } finally {
+473:       setYukleniyor(false);
+474:     }
+475:   };
+476: 
+477:   return (
+478:     <SafeAreaView style={styles.container}>
+479:       <KeyboardAvoidingView 
+480:         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+481:         style={{ flex: 1 }}
+482:         keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
+483:       >
+484:         <ScrollView contentContainerStyle={[styles.contentContainer, { paddingBottom: 150 }]} keyboardShouldPersistTaps="handled">
+485:           <View ref={formRef} collapsable={false} style={[styles.formCard, { backgroundColor: '#fff' }]}>
+486:           <View style={styles.headerRow}>
+487:             <View style={{alignItems: 'center', width: 80}}>
+488:               <Image source={require('../../assets/mudanyabelediyelogo.png')} style={{width: 70, height: 70, resizeMode: 'contain'}} />
+489:               <Text style={{fontSize: 9, fontWeight: 'bold', color: theme.primary, textAlign: 'center', marginTop: 2, width: 80}}>MUDANYA{'\n'}BELEDİYESİ</Text>
+490:             </View>
+491:             <View style={styles.centerTitleCol}>
+492:               <Text style={styles.mainTitle}>ZABITA MÜDÜRLÜĞÜ</Text>
+493:               <Text style={styles.subTitle} adjustsFontSizeToFit numberOfLines={1}>İŞYERİ KAPATMA / MÜHÜRLEME TEBLİGATI</Text>
+494:             </View>
+495:             <View style={styles.rightInfoCol}>
+496:               <TextInput style={[styles.inputUnderline, styles.textRight, styles.boldText]} value={tarih} onChangeText={setTarih} placeholder="GG/AA/YYYY" />
+497:               <View style={styles.inlineRow}>
+498:                 <Text style={styles.labelFixed}>CİLT : </Text>
+499:                 <TextInput style={[styles.inputUnderline, styles.flex1, styles.boldText, {color: 'red'}]} value={cilt} onChangeText={setCilt} />
+500:               </View>
+501:               <View style={styles.inlineRow}>
+502:                 <Text style={styles.labelFixed}>SIRA No : </Text>
+503:                 <TextInput style={[styles.inputUnderline, styles.flex1, styles.boldText, {color: 'red'}]} value={siraNo} editable={false} placeholder="Oto." />
+504:               </View>
+505:             </View>
+506:           </View>
+507:           <View style={styles.divider} />
+508:           <View style={styles.formBody}>
+509:             <View style={styles.inputGroup}>
+510:               <Text style={styles.label}>KAPATILACAK YERİN ÜNVANI :</Text>
+511:               <TextInput style={styles.inputUnderline} value={isyeriUnvani} onChangeText={setIsyeriUnvani} placeholder="Örn: Siteler Kahvehanesi" />
+512:             </View>
+513:             <View style={styles.inputGroup}>
+514:               <Text style={styles.label}>KAPATILACAK YERİN ADRESİ :</Text>
+515:               <TextInput style={styles.inputUnderline} value={isyeriAdresi} onChangeText={setIsyeriAdresi} placeholder="Örn: Güzelyalı Siteler Mah..." />
+516:             </View>
+517:             
+518:             <Text style={[styles.label, {color: '#dc2626', marginTop: 10, marginBottom: 5, width: '100%'}]} numberOfLines={1} adjustsFontSizeToFit>KAPATILACAK YERİN SAHİBİNİN / SORUMLUSUNUN</Text>
+519:             
+520:             <View style={{flexDirection: 'row', justifyContent: 'space-between'}}>
+521:               <View style={[styles.inputGroup, {flex: 2, marginRight: 10}]}>
+522:                 <Text style={styles.label}>ADI SOYADI :</Text>
+523:                 <TextInput style={styles.inputUnderline} value={sahibiAdiSoyadi} onChangeText={setSahibiAdiSoyadi} placeholder="Ad Soyad" />
+524:               </View>
+525:               <View style={[styles.inputGroup, {flex: 1}]}>
+526:                 <Text style={styles.label}>TELEFON :</Text>
+527:                 <TextInput style={styles.inputUnderline} value={sahibiTel} onChangeText={(text) => setSahibiTel(text.replace(/[^0-9]/g, ''))} keyboardType="phone-pad" maxLength={11} placeholder="05XX..." />
+528:               </View>
+529:             </View>
+530:             
+531:             <View style={styles.inputGroup}>
+532:               <Text style={styles.label}>T.C. KİMLİK NO. :</Text>
+533:               <TextInput style={styles.inputUnderline} value={sahibiTcKimlik} onChangeText={(text) => setSahibiTcKimlik(text.replace(/[^0-9]/g, ''))} keyboardType="numeric" maxLength={11} placeholder="11 Haneli T.C." />
+534:             </View>
+535:             <View style={[styles.inputGroup, { alignItems: 'center' }]}>
+536:               <Text style={styles.label}>KAPATMA / MÜHÜRLEME NEDENİ :</Text>
+537:               <TextInput style={styles.inputUnderline} value={kapatmaNedeni} onChangeText={setKapatmaNedeni} placeholder="Kaymakamlık Makamının..." />
+538:               <TouchableOpacity style={{ margin: 5, backgroundColor: theme.primary, padding: 8, borderRadius: 5, flexDirection: 'row', alignItems: 'center' }} onPress={pickMedia}>
+539:                 <MaterialCommunityIcons name="camera-plus" size={16} color="#fff" />
+540:                 <Text style={{ color: '#fff', fontSize: 10, marginLeft: 4 }}>Medya</Text>
+541:               </TouchableOpacity>
+542:             </View>
+543:             {medyalar.length > 0 && (
+544:               <View style={[{ flexDirection: 'row', marginBottom: 12 }, { padding: 5, backgroundColor: '#f9f9f9' }]}>
+545:                 <Text style={{ fontSize: 10, fontWeight: 'bold', marginRight: 10 }}>Seçilen Medyalar:</Text>
+546:                 <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+547:                   {medyalar.map((uri, index) => (
+548:                     <View key={index} style={{ marginRight: 10, position: 'relative', marginTop: 5 }}>
+549:                       <Image source={{ uri }} style={{ width: 40, height: 40, borderRadius: 4 }} />
+550:                       <TouchableOpacity 
+551:                         style={{ position: 'absolute', top: -5, right: -5, backgroundColor: 'red', borderRadius: 10, width: 16, height: 16, alignItems: 'center', justifyContent: 'center' }}
+552:                         onPress={() => setMedyalar(prev => prev.filter((_, i) => i !== index))}
+553:                       >
+554:                         <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold' }}>X</Text>
+555:                       </TouchableOpacity>
+556:                     </View>
+557:                   ))}
+558:                 </ScrollView>
+559:               </View>
+560:             )}
+561:             <View style={styles.inputGroup}>
+562:               <Text style={styles.label}>KAPATMA KARARI VEREN MAKAM :</Text>
+563:               <TextInput style={styles.inputUnderline} value={kapatmaMakam} onChangeText={setKapatmaMakam} placeholder="Örn: Mudanya Kaymakamlığı..." />
+564:             </View>
+565:             <View style={styles.inputGroup}>
+566:               <Text style={styles.label}>KARAR TARİHİ VE KARAR SAYISI :</Text>
+567:               <TextInput style={styles.inputUnderline} value={kararTarihiSayisi} onChangeText={setKararTarihiSayisi} placeholder="Örn: 10.06.2026 tarih ve 2026/759" />
+568:             </View>
+569: 
+570:             <View style={{ marginTop: 15, marginBottom: 15, padding: 10, backgroundColor: 'rgba(220, 38, 38, 0.1)', borderRadius: 8, borderWidth: 1, borderColor: '#fca5a5' }}>
+571:               <Text style={{ fontSize: 13, textAlign: 'justify', lineHeight: 22, color: theme.text }}>
+572:                 İşletmekte olduğunuz işyeriniz hakkında yukarıda gerekli bilgileri verilen kapatma/mühürleme kararı
+573:               </Text>
+574:               <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 4 }}>
+575:                 <TextInput 
+576:                   style={{ borderBottomWidth: 1, borderBottomColor: theme.primary, width: 85, fontSize: 14, textAlign: 'center', padding: 2, fontWeight: 'bold', color: theme.primary }} 
+577:                   value={uygulanmaTarihi} 
+578:                   onChangeText={setUygulanmaTarihi} 
+579:                   placeholder="GG.AA.YYYY" 
+580:                   maxLength={10}
+581:                 />
+582:                 <Text style={{ fontSize: 13, color: theme.text, marginLeft: 5 }}>
+583:                   tarihinde uygulanacağından
+584:                 </Text>
+585:               </View>
+586:               <Text style={{ fontSize: 13, textAlign: 'justify', lineHeight: 22, color: theme.text }}>
+587:                 dolayı, işyerinizde gerekli tedbirleri almanız ve kapatmaya / mühürlemeye hazır bulundurmanız hususu tarafınıza tebliğ olunur.
+588:               </Text>
+589:             </View>
+590: 
+591:             <View style={styles.signatureSection}>
+592:               <View style={styles.signatureCol}>
+593:                 <Text style={styles.sigTitle}>Tebellüğ Eden</Text>
+594:                 <TextInput style={styles.inputUnderlineCenter} value={tebellugEden} onChangeText={setTebellugEden} placeholder="Adı Soyadı" />
+595:                 <TextInput style={styles.inputUnderlineCenter} value={tebellugEdenUnvan} onChangeText={setTebellugEdenUnvan} placeholder="Unvanı" />
+596:                 <TextInput style={styles.inputUnderlineCenter} value={tebellugEdenTc} onChangeText={setTebellugEdenTc} placeholder="T.C. Kimlik No" keyboardType="numeric" maxLength={11} />
+597:                 <Text style={{fontSize: 10, fontWeight: 'bold', marginTop: 10, textAlign: 'center'}}>Tebliğ Tarihi:</Text>
+598:                 <TextInput style={[styles.inputUnderlineCenter, {marginTop: 2}]} value={tebligTarihi} onChangeText={handleTebligTarihiChange} placeholder="GG.AA.YYYY" maxLength={10} />
+599:               </View>
+600:               <View style={styles.signatureCol}>
+601:                 <Text style={styles.sigTitle}>TEBLİĞ EDEN (Siz)</Text>
+602:                 <View style={styles.readOnlySigBox}>
+603:                   <Text style={styles.readOnlySigText}>{tebligEden1}</Text>
+604:                   <Text style={styles.readOnlySigText}>{rutbe1}</Text>
+605:                   <Text style={styles.readOnlySigText}>{sicilNo1}</Text>
+606:                 </View>
+607:               </View>
+608:               <View style={styles.signatureCol}>
+609:                 <Text style={styles.sigTitle}>TEBLİĞ EDEN (Seçiniz)</Text>
+610:                 <View style={{borderBottomWidth: 1, borderBottomColor: '#103d7d', width: '100%', marginBottom: 5, justifyContent: 'center', height: 40}}>
+611:                   {kullanicilar.length > 0 ? (
+612:                     <ChoiceDropdown
+613:                       value={tebligEden2}
+614:                       placeholder="Memur Seçin..."
+615:                       options={kullanicilar.map(u => `${u.firstName || u.first_name || ''} ${u.lastName || u.last_name || ''}`.trim())}
+616:                       onChange={(itemValue) => {
+617:                         if (itemValue) {
+618:                           const secilen = kullanicilar.find(u => `${u.firstName || u.first_name || ''} ${u.lastName || u.last_name || ''}`.trim() === itemValue);
+619:                           if (secilen) {
+620:                             setTebligEden2(itemValue);
+621:                             setSicilNo2(secilen.sicil || '');
+622:                             setRutbe2(secilen.rank || '');
+623:                           }
+624:                         } else { setTebligEden2(''); setSicilNo2(''); setRutbe2(''); }
+625:                       }}
+626:                     />
+627:                   ) : (
+628:                     <Text style={{color: theme.primary, fontSize: 12, paddingVertical: 6}}>Kullanıcılar yükleniyor...</Text>
+629:                   )}
+630:                 </View>
+631:                 <TextInput style={styles.inputUnderlineCenter} value={rutbe2} onChangeText={setRutbe2} placeholder="Unvanı" editable={false} />
+632:                 <TextInput style={styles.inputUnderlineCenter} value={sicilNo2} onChangeText={setSicilNo2} placeholder="Sicil No" editable={false} />
+633:               </View>
+634:             </View>
+635:           </View>
+636:           <TouchableOpacity style={[styles.saveButton, yukleniyor && {opacity: 0.7}]} onPress={handleKaydet} disabled={yukleniyor}>
+637:             {yukleniyor ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveButtonText}>{recordToEdit ? 'GÜNCELLE VE YAZDIR' : 'KAYDET VE YAZDIR'}</Text>}
+638:           </TouchableOpacity>
+639:         </View>
+640:         </ScrollView>
+641:       </KeyboardAvoidingView>
+642:     </SafeAreaView>
+643:   );
+644: }
+645: 
+646: const getStyles = (theme, isDarkMode) => StyleSheet.create({
+647:   container: { flex: 1, backgroundColor: '#F5F5F5' },
+648:   contentContainer: { padding: 15 },
+649:   formCard: { backgroundColor: '#EBF4F9', padding: 20, borderRadius: 10, borderWidth: 1, borderColor: '#103d7d' },
+650:   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+651:   logoPlaceholder: { width: 70, height: 70, borderRadius: 35, borderWidth: 2, borderColor: '#103d7d', justifyContent: 'center', alignItems: 'center', backgroundColor: theme.surface },
+652:   logoText: { fontSize: 9, fontWeight: 'bold', color: theme.primary, textAlign: 'center' },
+653:   centerTitleCol: { flex: 1, alignItems: 'center', paddingHorizontal: 5 },
+654:   mainTitle: { fontSize: 18, fontWeight: 'bold', color: theme.primary, textAlign: 'center' },
+655:   subTitle: { fontSize: 18, fontWeight: '900', color: theme.primary, textAlign: 'center', marginTop: 4, width: '100%' },
+656:   rightInfoCol: { width: 110 },
+657:   textRight: { textAlign: 'right' },
+658:   boldText: { fontWeight: 'bold' },
+659:   flex1: { flex: 1 },
+660:   inlineRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
+661:   labelFixed: { fontSize: 12, fontWeight: 'bold', color: theme.primary },
+662:   divider: { height: 2, backgroundColor: theme.primary, marginVertical: 15 },
+663:   formBody: { flex: 1 },
+664:   inputGroup: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 12 },
+665:   label: { width: 140, fontSize: 13, fontWeight: 'bold', color: theme.primary, marginTop: 5 },
+666:   inputUnderline: { flex: 1, borderBottomWidth: 1, borderBottomColor: '#103d7d', fontSize: 14, color: theme.primary, paddingBottom: 2, paddingTop: 4 },
+667:   multilineInput: { textAlignVertical: 'top', minHeight: 60 },
+668:   infoParagraphBox: { marginTop: 20, paddingHorizontal: 10 },
+669:   infoText: { fontSize: 13, color: theme.primary, lineHeight: 22, textAlign: 'justify' },
+670:   inlineInput: { borderBottomWidth: 1, borderBottomColor: '#103d7d', minWidth: 40, textAlign: 'center', color: theme.primary, fontWeight: 'bold', marginHorizontal: 5 },
+671:   signatureSection: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 40 },
+672:   signatureCol: { width: '30%', alignItems: 'center' },
+673:   sigTitle: { fontSize: 12, fontWeight: 'bold', color: theme.primary, marginBottom: 20, textAlign: 'center' },
+674:   inputUnderlineCenter: { borderBottomWidth: 1, borderBottomColor: '#103d7d', fontSize: 13, color: theme.primary, textAlign: 'center', width: '100%', paddingBottom: 2 },
+675:   sicilRow: { flexDirection: 'row', alignItems: 'center', width: '100%', marginTop: 8 },
+676:   fixedLabelMini: { fontSize: 11, fontWeight: 'bold', color: theme.primary, marginRight: 4 },
+677:   saveButton: { backgroundColor: '#dc2626', flexDirection: 'row', padding: 15, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginTop: 40 },
+678:   saveButtonText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+679: });
+680: 
+The above content shows the entire, complete file contents of the requested file.

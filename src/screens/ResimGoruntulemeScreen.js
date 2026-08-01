@@ -1,17 +1,31 @@
+import { useTheme } from '../context/ThemeContext';
 import { useState, useEffect } from 'react';
 import { SafeAreaView, StyleSheet, Text, View, Pressable, Image, Alert, ScrollView, ActivityIndicator, TextInput, Dimensions } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 
 export default function ResimGoruntulemeScreen({ route, navigation }) {
+  const { theme, isDarkMode } = useTheme();
+  const styles = getStyles(theme, isDarkMode);
   // dosyaUri parametresini de imageUrl olarak kabul et (robustness)
-  const { imageUrl, dosyaUri, baslik, dosyaAdi, isTextDocument } = route.params || {};
-  const finalImageUrl = imageUrl || dosyaUri;
+  const { imageUrl, dosyaUri, baslik, dosyaAdi, isTextDocument, images, initialIndex } = route.params || {};
+  const [currentIndex, setCurrentIndex] = useState(initialIndex || 0);
+  
+  const imageList = images && images.length > 0 ? images : (imageUrl || dosyaUri ? [imageUrl || dosyaUri] : []);
+  const finalImageUrl = imageList.length > 0 ? imageList[currentIndex] : null;
+  
   const [zoom, setZoom] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [textContent, setTextContent] = useState('');
   const [searchText, setSearchText] = useState('');
+
+  // Reset zoom when image changes
+  useEffect(() => {
+    setZoom(1);
+    setLoading(true);
+    setError(null);
+  }, [currentIndex]);
 
   useEffect(() => {
     console.log('Resim Görüntüleme - imageUrl:', finalImageUrl);
@@ -135,6 +149,18 @@ export default function ResimGoruntulemeScreen({ route, navigation }) {
 
   const resetZoom = () => {
     setZoom(1);
+  };
+
+  const nextImage = () => {
+    if (currentIndex < imageList.length - 1) {
+      setCurrentIndex(currentIndex + 1);
+    }
+  };
+
+  const prevImage = () => {
+    if (currentIndex > 0) {
+      setCurrentIndex(currentIndex - 1);
+    }
   };
 
   return (
@@ -270,6 +296,30 @@ export default function ResimGoruntulemeScreen({ route, navigation }) {
                 }}
               />
             </ScrollView>
+            
+            {imageList.length > 1 && (
+              <>
+                <Pressable 
+                  style={[styles.navButton, styles.navLeft]} 
+                  onPress={prevImage}
+                  disabled={currentIndex === 0}
+                >
+                  <MaterialCommunityIcons name="chevron-left" size={36} color={currentIndex === 0 ? "rgba(255,255,255,0.3)" : "#fff"} />
+                </Pressable>
+                
+                <Pressable 
+                  style={[styles.navButton, styles.navRight]} 
+                  onPress={nextImage}
+                  disabled={currentIndex === imageList.length - 1}
+                >
+                  <MaterialCommunityIcons name="chevron-right" size={36} color={currentIndex === imageList.length - 1 ? "rgba(255,255,255,0.3)" : "#fff"} />
+                </Pressable>
+                
+                <View style={styles.imageCounter}>
+                  <Text style={styles.imageCounterText}>{currentIndex + 1} / {imageList.length}</Text>
+                </View>
+              </>
+            )}
           </View>
         </>
       )}
@@ -277,13 +327,13 @@ export default function ResimGoruntulemeScreen({ route, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme, isDarkMode) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#eef2f8',
   },
   header: {
-    backgroundColor: '#fff',
+    backgroundColor: theme.surface,
     padding: 20,
     borderBottomWidth: 1,
     borderBottomColor: '#eef2f8',
@@ -294,7 +344,7 @@ const styles = StyleSheet.create({
   baslik: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#103d7d',
+    color: theme.primary,
     marginBottom: 8,
   },
   aciklama: {
@@ -316,7 +366,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 16,
-    backgroundColor: '#fff',
+    backgroundColor: theme.surface,
     borderBottomWidth: 1,
     borderBottomColor: '#eef2f8',
   },
@@ -329,12 +379,12 @@ const styles = StyleSheet.create({
   zoomText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#103d7d',
+    color: theme.primary,
     marginHorizontal: 12,
   },
   imageContainer: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: theme.surface,
     position: 'relative',
   },
   imageScrollContent: {
@@ -356,7 +406,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: theme.surface,
     zIndex: 1,
   },
   loadingText: {
@@ -384,7 +434,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   retryButton: {
-    backgroundColor: '#103d7d',
+    backgroundColor: theme.primary,
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 8,
@@ -394,7 +444,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   geriButton: {
-    backgroundColor: '#103d7d',
+    backgroundColor: theme.primary,
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 8,
@@ -406,7 +456,7 @@ const styles = StyleSheet.create({
   // Metin belgesi stilleri
   textContainer: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: theme.surface,
     margin: 16,
     borderRadius: 12,
     padding: 16,
@@ -455,4 +505,32 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: 'bold',
   },
+  navButton: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -25,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    borderRadius: 25,
+    padding: 5,
+  },
+  navLeft: {
+    left: 10,
+  },
+  navRight: {
+    right: 10,
+  },
+  imageCounter: {
+    position: 'absolute',
+    bottom: 20,
+    alignSelf: 'center',
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: 15,
+  },
+  imageCounterText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 14,
+  }
 });

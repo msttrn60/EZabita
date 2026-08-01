@@ -1,12 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { SafeAreaView, StyleSheet, Text, View, TextInput, ScrollView, Pressable, Alert, Image, ActivityIndicator } from 'react-native';
+import { SafeAreaView, StyleSheet, Text, View, TextInput, ScrollView, Pressable, Alert, Image, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { supabase } from '../config/supabase';
 import * as Location from 'expo-location';
-import { Picker } from '@react-native-picker/picker';
+import ChoiceDropdown from '../components/ChoiceDropdown';
+import { sendPushNotification } from '../utils/notifications';
+import { useTheme } from '../context/ThemeContext';
+
+// Responsive fontSize helper if not imported
+const getFontSize = (size) => size;
 
 export default function SikayetDetayScreen({ route, navigation }) {
+  const { theme, isDarkMode } = useTheme();
+  const styles = getStyles(theme, isDarkMode);
   const { sikayet, currentUser } = route.params;
   const detaylar = sikayet.detaylar || {};
   
@@ -19,7 +26,11 @@ export default function SikayetDetayScreen({ route, navigation }) {
     if (isAssignedUser && status === 'Bakılmadı') {
       const markAsRead = async () => {
         try {
-          const updatedDetaylar = { ...detaylar, status: 'Bakılıyor' };
+          const updatedDetaylar = { 
+            ...detaylar, 
+            status: 'Bakılıyor',
+            gorulme_tarihi: new Date().toISOString()
+          };
           await supabase.from('tutanaklar').update({ detaylar: updatedDetaylar }).eq('id', sikayet.id);
           setStatus('Bakılıyor');
         } catch (e) {
@@ -31,13 +42,22 @@ export default function SikayetDetayScreen({ route, navigation }) {
   }, []);
   const [kullaniciNotu, setKullaniciNotu] = useState(detaylar.kullanici_notu || '');
   const [tamamlandiResmi, setTamamlandiResmi] = useState(detaylar.tamamlandi_resmi || null);
+  const [tamamlandiResimleri, setTamamlandiResimleri] = useState(detaylar.tamamlandi_resimleri || []);
   const [loading, setLoading] = useState(false);
   const [iadeNedeni, setIadeNedeni] = useState('');
   const [showIadeInput, setShowIadeInput] = useState(false);
+  
+  const [currentSikayetImageIndex, setCurrentSikayetImageIndex] = useState(0);
+  const [currentTamamlandiImageIndex, setCurrentTamamlandiImageIndex] = useState(0);
 
-  const isAssigner = currentUser?.username === sikayet.yazan_kullanici || (isAdmin && sikayet.yazan_kullanici === 'System');
+  const sikayetImages = detaylar.images || (detaylar.image || detaylar.resim ? [detaylar.image || detaylar.resim] : []);
+  const displayTamamlandiImages = tamamlandiResimleri.length > 0 ? tamamlandiResimleri : (tamamlandiResmi ? [tamamlandiResmi] : []);
+
+
+  const isAssigner = currentUser?.username === sikayet.yazan_kullanici || currentUser?.admin || currentUser?.permissions?.canCreateSikayet || (isAdmin && sikayet.yazan_kullanici === 'System');
 
   const handleIadeTalebi = async () => {
+    if (loading) return;
     if (!iadeNedeni.trim()) {
       Alert.alert('Hata', 'Lütfen iade nedeni girin.');
       return;
@@ -52,7 +72,27 @@ export default function SikayetDetayScreen({ route, navigation }) {
       };
       const { error } = await supabase.from('tutanaklar').update({ detaylar: updatedDetaylar }).eq('id', sikayet.id);
       if (error) throw error;
-      Alert.alert('Başarılı', 'İade talebiniz gönderildi.', [{ text: 'Tamam', onPress: () => navigation.goBack() }]);
+      
+      // Bildirim Gönder (Atayan kişiye)
+      if (detaylar.atayan_kullanici_username) {
+        try {
+          await supabase.from('tutanaklar').insert([{
+            turu: 'Bildirim',
+            ekleyen_kullanici: currentUser?.username || 'Sistem',
+            yazan_kullanici: currentUser?.username || 'Sistem',
+            detaylar: {
+              baslik: 'Şikayet İade Talebi',
+              mesaj: `${currentUser?.username || 'Personel'} şikayeti iade etmek istiyor. Neden: ${iadeNedeni.trim()}`,
+              saat: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }),
+              gonderen: currentUser?.username || 'Sistem',
+              okuyanlar: [],
+              alici_kullanici: detaylar.atayan_kullanici_username
+            }
+          }]);
+        } catch(e) {}
+      }
+
+      Alert.alert('Başarılı', 'İade talebiniz iletildi.', [{ text: 'Tamam', onPress: () => navigation.goBack() }]);
     } catch (e) {
       console.error(e);
     } finally {
@@ -61,6 +101,7 @@ export default function SikayetDetayScreen({ route, navigation }) {
   };
 
   const handleIadeCevap = async (kabulEt) => {
+    if (loading) return;
     setLoading(true);
     try {
       const updatedDetaylar = { ...detaylar, iade_istendi: false };
@@ -84,22 +125,63 @@ export default function SikayetDetayScreen({ route, navigation }) {
   const [selectedNewUser, setSelectedNewUser] = useState('');
 
   useEffect(() => {
-    if (isAssigner && detaylar.bekleyen_atama) {
+    if (isAssigner && status !== 'Tamamlandı') {
       const fetchUsers = async () => {
-        const { data } = await supabase.from('users').select('username, firstName, lastName');
+        const { data } = await supabase.from('users').select('username, first_name, last_name');
         if (data) setUsers(data);
       };
       fetchUsers();
     }
-  }, [detaylar.bekleyen_atama]);
+  }, [isAssigner, status]);
 
   const handleReassign = async () => {
+    if (loading) return;
     if (!selectedNewUser) return Alert.alert('Hata', 'Kullanıcı seçin.');
     setLoading(true);
     try {
-      const updatedDetaylar = { ...detaylar, assigned_to: selectedNewUser, bekleyen_atama: false, status: 'Bakılmadı' };
+      const updatedDetaylar = { 
+        ...detaylar, 
+        assigned_to: selectedNewUser, 
+        bekleyen_atama: false, 
+        iade_istendi: false,
+        iade_nedeni: null,
+        iade_reddedildi: false,
+        status: 'Bakılmadı',
+        atayan_kullanici: currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName}` : currentUser?.username,
+        atama_tarihi: new Date().toISOString(),
+        gorulme_tarihi: null
+      };
       const { error } = await supabase.from('tutanaklar').update({ detaylar: updatedDetaylar }).eq('id', sikayet.id);
       if (error) throw error;
+
+      // Push Bildirimi ve Veritabanı Bildirimi Gönder
+      try {
+        const { data: userData } = await supabase.from('users').select('push_token').eq('username', selectedNewUser).single();
+        if (userData && userData.push_token) {
+          await sendPushNotification(
+            userData.push_token,
+            'Yeni Şikayet Atandı',
+            `Size yeni bir şikayet atandı. Konu: ${detaylar.konu || 'Belirtilmemiş'}`
+          );
+        }
+        
+        await supabase.from('tutanaklar').insert([{
+          turu: 'Bildirim',
+          seri_no: `BL-${Date.now()}`,
+          yazan_kullanici: currentUser?.username || 'Sistem',
+          detaylar: {
+            baslik: 'Yeni Şikayet Atandı',
+            mesaj: `Size yeni bir şikayet atandı. Konu: ${detaylar.konu || 'Belirtilmemiş'}`,
+            saat: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }),
+            gonderen: currentUser?.username || 'Sistem',
+            okuyanlar: [],
+            alici_kullanici: selectedNewUser
+          }
+        }]);
+      } catch (pushErr) {
+        console.error('Bildirim hatasi:', pushErr);
+      }
+
       Alert.alert('Başarılı', 'Şikayet yeniden atandı.', [{ text: 'Tamam', onPress: () => navigation.goBack() }]);
     } catch (e) {
       console.error(e);
@@ -111,31 +193,54 @@ export default function SikayetDetayScreen({ route, navigation }) {
   const pickImage = async () => {
     let result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
+      allowsMultipleSelection: true,
       quality: 0.5,
       base64: true
     });
     if (!result.canceled) {
-      setTamamlandiResmi(`data:image/jpeg;base64,${result.assets[0].base64}`);
+      const selectedImages = result.assets.map(asset => `data:image/jpeg;base64,${asset.base64}`);
+      setTamamlandiResimleri(prev => [...prev, ...selectedImages]);
+      if (!tamamlandiResmi && selectedImages.length > 0) {
+        setTamamlandiResmi(selectedImages[0]); // backward compat
+      }
+      setCurrentTamamlandiImageIndex(0);
     }
   };
 
+  const removeTamamlandiImage = (index) => {
+    setTamamlandiResimleri(prev => {
+      const newImages = [...prev];
+      newImages.splice(index, 1);
+      if (currentTamamlandiImageIndex >= newImages.length) {
+        setCurrentTamamlandiImageIndex(Math.max(0, newImages.length - 1));
+      }
+      if (newImages.length > 0) {
+        setTamamlandiResmi(newImages[0]);
+      } else {
+        setTamamlandiResmi(null);
+      }
+      return newImages;
+    });
+  };
+
   const handleUpdate = async () => {
+    if (loading) return;
     setLoading(true);
     try {
       let locationData = detaylar.location || null;
-      let finalStatus = status;
+      let finalStatus = 'Tamamlandı';
 
-      // Eğer kullanıcı not girdiyse veya resim eklediyse durum otomatik "Tamamlandı" olsun
-      if (kullaniciNotu.trim().length > 0 || tamamlandiResmi) {
-        finalStatus = 'Tamamlandı';
-      }
+      if (finalStatus === 'Tamamlandı') {
+        if (!kullaniciNotu.trim() || displayTamamlandiImages.length === 0) {
+          Alert.alert('Zorunlu Alan', 'Şikayeti kapatmak için lütfen açıklama (Personel Notu) girin ve işlem sonucu resmi ekleyin.');
+          setLoading(false);
+          return;
+        }
 
-      if (finalStatus === 'Tamamlandı' && !locationData) {
         let { status: locationStatus } = await Location.requestForegroundPermissionsAsync();
         if (locationStatus === 'granted') {
           try {
-            let loc = await Location.getCurrentPositionAsync({});
+            let loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
             locationData = {
               latitude: loc.coords.latitude,
               longitude: loc.coords.longitude
@@ -143,6 +248,10 @@ export default function SikayetDetayScreen({ route, navigation }) {
           } catch (locErr) {
             console.log("Konum alınamadı: ", locErr);
           }
+        } else {
+          Alert.alert('Konum İzni Gerekli', 'Şikayeti kapatmak ve haritada işaretlemek için konum izni vermeniz gerekmektedir.');
+          setLoading(false);
+          return;
         }
       }
 
@@ -151,8 +260,14 @@ export default function SikayetDetayScreen({ route, navigation }) {
         status: finalStatus,
         kullanici_notu: kullaniciNotu.trim(),
         tamamlandi_resmi: tamamlandiResmi,
+        tamamlandi_resimleri: tamamlandiResimleri,
         location: locationData
       };
+      
+      if (finalStatus === 'Tamamlandı') {
+        updatedDetaylar.tamamlanmaTarihi = new Date().toISOString();
+        updatedDetaylar.kapatan_kullanici = currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName}` : currentUser?.username;
+      }
 
       const { error } = await supabase
         .from('tutanaklar')
@@ -181,35 +296,103 @@ export default function SikayetDetayScreen({ route, navigation }) {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        
-        {/* Şikayet Bilgileri */}
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Şikayet Detayı</Text>
-          <Text style={styles.label}>Oluşturan: <Text style={styles.value}>{sikayet.yazan_kullanici}</Text></Text>
-          <Text style={styles.label}>Atanan Personel: <Text style={styles.value}>{detaylar.assigned_to}</Text></Text>
-          <Text style={styles.label}>Tarih: <Text style={styles.value}>{new Date(sikayet.eklenme_tarihi).toLocaleString('tr-TR')}</Text></Text>
+
+        {detaylar.iade_istendi && (
+          <View style={{ backgroundColor: '#fffbeb', borderColor: '#f59e0b', borderWidth: 2, padding: 16, borderRadius: 12, marginBottom: 16 }}>
+            <Text style={{ fontWeight: 'bold', color: '#b45309', fontSize: 16, marginBottom: 8 }}>
+              <MaterialCommunityIcons name="alert-circle-outline" size={18} /> İade Talebi Var
+            </Text>
+            <Text style={{ color: '#92400e', marginBottom: 12 }}>
+              {detaylar.assigned_to} bu şikayeti iade etmek istiyor. 
+              {"\n"}Neden: {detaylar.iade_nedeni}
+            </Text>
+            
+            {(isAssigner || isAdmin) && (
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Pressable style={[styles.saveBtn, { flex: 1, backgroundColor: '#ef4444', marginTop: 0 }]} onPress={() => handleIadeCevap(false)}>
+                  <Text style={styles.saveBtnText}>Reddet</Text>
+                </Pressable>
+                <Pressable style={[styles.saveBtn, { flex: 1, backgroundColor: '#10b981', marginTop: 0 }]} onPress={() => handleIadeCevap(true)}>
+                  <Text style={styles.saveBtnText}>Kabul Et (Boşa Çıkar)</Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+        )}
+
+        <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <Text style={[styles.sectionTitle, { color: theme.text, borderBottomColor: theme.border }]}>Genel Bilgiler</Text>
           
-          <View style={styles.divider} />
-          
+          <Text style={styles.label}>Tarih & Saat:</Text>
+          <Text style={[styles.value, { color: theme.text }]}>{new Date(sikayet.eklenme_tarihi).toLocaleString('tr-TR')}</Text>
+
           <Text style={styles.label}>Konu:</Text>
-          <Text style={styles.valueBox}>{detaylar.konu}</Text>
-
+          <Text style={[styles.value, { color: theme.text }]}>{detaylar.konu || 'Belirtilmemiş'}</Text>
+          
           <Text style={styles.label}>Açıklama:</Text>
-          <Text style={styles.valueBox}>{detaylar.aciklama}</Text>
+          <Text style={[styles.valueBox, { backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc', color: theme.text, borderColor: theme.border }]}>{detaylar.aciklama}</Text>
 
-          {detaylar.image && (
-            <View style={{ marginTop: 10 }}>
-              <Text style={styles.label}>Eklenen Görsel:</Text>
-              <Image source={{ uri: detaylar.image }} style={styles.attachedImage} />
-            </View>
+          <View style={[styles.divider, { backgroundColor: theme.border }]} />
+
+          <Text style={styles.label}>Şikayetçi:</Text>
+          <Text style={[styles.value, { color: theme.text }]}>{detaylar.sikayetci_ad} {detaylar.sikayetci_soyad}</Text>
+
+          <Text style={styles.label}>İletişim / TC:</Text>
+          <Text style={[styles.value, { color: theme.text }]}>{detaylar.sikayetci_tel} / {detaylar.sikayetci_tc}</Text>
+          
+          <Text style={styles.label}>Açık Adres:</Text>
+          <Text style={[styles.valueBox, { backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc', color: theme.text, borderColor: theme.border }]}>{detaylar.adres}</Text>
+          
+          { sikayetImages.length > 0 && (
+            <>
+              <Text style={styles.label}>Şikayet Görseli:</Text>
+              <View style={styles.imageSliderContainer}>
+                {sikayetImages.length > 1 && (
+                  <Pressable 
+                    style={[styles.sliderBtn, styles.sliderBtnLeft]} 
+                    onPress={() => setCurrentSikayetImageIndex(prev => prev > 0 ? prev - 1 : prev)}
+                  >
+                    <MaterialCommunityIcons name="chevron-left" size={30} color="#fff" />
+                  </Pressable>
+                )}
+                
+                <Pressable onPress={() => navigation.navigate('ResimGoruntuleme', { images: sikayetImages, initialIndex: currentSikayetImageIndex, baslik: 'Şikayet Görseli' })}>
+                  <Image source={{ uri: sikayetImages[currentSikayetImageIndex] }} style={styles.attachedImage} />
+                </Pressable>
+                
+                {sikayetImages.length > 1 && (
+                  <Pressable 
+                    style={[styles.sliderBtn, styles.sliderBtnRight]} 
+                    onPress={() => setCurrentSikayetImageIndex(prev => prev < sikayetImages.length - 1 ? prev + 1 : prev)}
+                  >
+                    <MaterialCommunityIcons name="chevron-right" size={30} color="#fff" />
+                  </Pressable>
+                )}
+                
+                {sikayetImages.length > 1 && (
+                  <View style={styles.imageCounter}>
+                    <Text style={styles.imageCounterText}>{currentSikayetImageIndex + 1} / {sikayetImages.length}</Text>
+                  </View>
+                )}
+              </View>
+            </>
           )}
         </View>
 
-        {/* Aksiyon Alanı */}
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>İşlem ve Durum</Text>
+        <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <Text style={[styles.sectionTitle, { color: theme.text, borderBottomColor: theme.border }]}>Görev & İşlem Durumu</Text>
           
-          <Text style={styles.label}>Mevcut Durum: <Text style={{ color: getStatusColor(status), fontWeight: 'bold' }}>{status}</Text></Text>
+          <Text style={styles.label}>Atayan Kişi:</Text>
+          <Text style={[styles.value, { color: theme.text, fontWeight: 'bold' }]}>{detaylar.atayan_kullanici || sikayet.yazan_kullanici || 'Sistem'}</Text>
+
+          <Text style={styles.label}>Mevcut Atanan Personel:</Text>
+          <Text style={[styles.value, { color: theme.text, fontWeight: 'bold' }]}>{detaylar.assigned_to || 'Yok'}</Text>
+
+          <Text style={[styles.label, { marginTop: 12 }]}>İşlem Durumu:</Text>
+          
+          <Text style={[styles.value, { color: status === 'Tamamlandı' ? '#16a34a' : status === 'Bakılıyor' ? '#eab308' : '#ef4444', fontWeight: 'bold', fontSize: 16 }]}>
+            {status}
+          </Text>
 
           {/* İade Reddedildiyse Uyarı */}
           {isAssignedUser && detaylar.iade_reddedildi && (
@@ -218,36 +401,30 @@ export default function SikayetDetayScreen({ route, navigation }) {
             </Text>
           )}
 
-          {/* Assigner için İade Talebi Karşılanması */}
-          {isAssigner && detaylar.iade_istendi && (
-            <View style={{ backgroundColor: '#fff7ed', padding: 12, borderRadius: 8, marginTop: 12, borderWidth: 1, borderColor: '#fed7aa' }}>
-              <Text style={{ color: '#c2410c', fontWeight: 'bold', marginBottom: 6 }}>Personel İade Talep Etti!</Text>
-              <Text style={{ color: '#9a3412', marginBottom: 12 }}>Nedeni: {detaylar.iade_nedeni}</Text>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Pressable style={[styles.statusBtn, { backgroundColor: '#16a34a', borderColor: '#16a34a' }]} onPress={() => handleIadeCevap(true)}>
-                  <Text style={[styles.statusBtnText, { color: '#fff' }]}>Kabul Et (Geri Al)</Text>
-                </Pressable>
-                <Pressable style={[styles.statusBtn, { backgroundColor: '#ef4444', borderColor: '#ef4444' }]} onPress={() => handleIadeCevap(false)}>
-                  <Text style={[styles.statusBtnText, { color: '#fff' }]}>Reddet</Text>
-                </Pressable>
-              </View>
-            </View>
-          )}
-
-          {/* Assigner için Yeniden Atama (Eğer Geri Alındıysa) */}
-          {isAssigner && detaylar.bekleyen_atama && (
-            <View style={{ backgroundColor: '#fef2f2', padding: 12, borderRadius: 8, marginTop: 12, borderWidth: 1, borderColor: '#fca5a5' }}>
-              <Text style={{ color: '#b91c1c', fontWeight: 'bold', marginBottom: 6 }}>Yeniden Atama Bekliyor</Text>
-              <View style={{ borderWidth: 1, borderColor: '#f87171', borderRadius: 8, backgroundColor: '#fff', marginBottom: 10 }}>
-                <Picker
-                  selectedValue={selectedNewUser}
-                  onValueChange={(itemValue) => setSelectedNewUser(itemValue)}
-                >
-                  <Picker.Item label="Yeni Personel Seçin..." value="" />
-                  {users.map(u => (
-                    <Picker.Item key={u.username} label={`${u.firstName} ${u.lastName} (${u.username})`} value={u.username} />
-                  ))}
-                </Picker>
+          {/* Assigner için Yeniden Atama */}
+          {isAssigner && status !== 'Tamamlandı' && (
+            <View style={{ backgroundColor: detaylar.bekleyen_atama ? '#fef2f2' : (isDarkMode ? '#0f172a' : '#f8fafc'), padding: 12, borderRadius: 8, marginTop: 12, borderWidth: 1, borderColor: detaylar.bekleyen_atama ? '#fca5a5' : theme.border }}>
+              <Text style={{ color: detaylar.bekleyen_atama ? '#b91c1c' : theme.textSecondary, fontWeight: 'bold', marginBottom: 6 }}>
+                {detaylar.bekleyen_atama ? 'Yeniden Atama Bekliyor' : 'Başkasına Ata / Görevlendir'}
+              </Text>
+              <View style={{ marginBottom: 10 }}>
+                <ChoiceDropdown
+                  label=""
+                  value={
+                    selectedNewUser 
+                      ? (() => {
+                          const u = users.find(x => x.username === selectedNewUser);
+                          return u ? `${u.first_name || u.firstName || ''} ${u.last_name || u.lastName || ''} (${u.username})`.trim() : '';
+                        })()
+                      : ''
+                  }
+                  placeholder="Yeni Personel Seçin..."
+                  options={users.map(u => `${u.first_name || u.firstName || ''} ${u.last_name || u.lastName || ''} (${u.username})`.trim())}
+                  onChange={(itemValue) => {
+                    const match = itemValue.match(/\(([^)]+)\)$/);
+                    if (match) setSelectedNewUser(match[1]);
+                  }}
+                />
               </View>
               <Pressable style={styles.saveBtn} onPress={handleReassign} disabled={loading}>
                 <Text style={styles.saveBtnText}>Ata</Text>
@@ -263,13 +440,14 @@ export default function SikayetDetayScreen({ route, navigation }) {
           )}
 
           {isAssignedUser && showIadeInput && (
-            <View style={{ marginTop: 16, backgroundColor: '#fffbeb', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#fde68a' }}>
+            <View style={{ marginTop: 16, backgroundColor: isDarkMode ? '#451a03' : '#fffbeb', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#fde68a' }}>
               <Text style={styles.label}>İade Nedeni:</Text>
               <TextInput
-                style={[styles.input, { height: 60, textAlignVertical: 'top' }]}
+                style={[styles.input, { height: 60, textAlignVertical: 'top', backgroundColor: isDarkMode ? '#1e293b' : '#fff', color: theme.text, borderColor: theme.border }]}
                 value={iadeNedeni}
                 onChangeText={setIadeNedeni}
                 placeholder="Neden bakamadığınızı yazın..."
+                placeholderTextColor={theme.textSecondary}
                 multiline
               />
               <View style={{ flexDirection: 'row', marginTop: 10 }}>
@@ -286,31 +464,94 @@ export default function SikayetDetayScreen({ route, navigation }) {
           <Text style={[styles.label, { marginTop: 16 }]}>Personel Notu:</Text>
           {isAssignedUser ? (
             <TextInput
-              style={[styles.input, styles.textArea]}
+              style={[styles.input, styles.textArea, { backgroundColor: isDarkMode ? '#1e293b' : '#fff', color: theme.text, borderColor: theme.border }]}
               value={kullaniciNotu}
               onChangeText={setKullaniciNotu}
               placeholder="Yapılan işlemi buraya yazın..."
+              placeholderTextColor={theme.textSecondary}
               multiline
             />
           ) : (
-            <Text style={styles.valueBox}>{kullaniciNotu || 'Henüz not eklenmedi.'}</Text>
+            <Text style={[styles.valueBox, { backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc', color: theme.text, borderColor: theme.border }]}>{kullaniciNotu || 'Henüz not eklenmedi.'}</Text>
           )}
 
           <Text style={[styles.label, { marginTop: 16 }]}>Tamamlanma Görseli:</Text>
-          {isAssignedUser ? (
-            <Pressable style={styles.imagePicker} onPress={pickImage}>
-              {tamamlandiResmi ? (
-                <Image source={{ uri: tamamlandiResmi }} style={styles.imagePreview} />
-              ) : (
+          {isAssignedUser && status !== 'Tamamlandı' ? (
+            <>
+              <Pressable style={styles.imagePicker} onPress={pickImage}>
                 <View style={styles.imagePlaceholder}>
-                  <MaterialCommunityIcons name="camera-plus" size={40} color="#94a3b8" />
-                  <Text style={styles.imagePlaceholderText}>İşlem Sonucu Resim Ekle</Text>
+                  <MaterialCommunityIcons name="camera-plus" size={32} color="#94a3b8" />
+                  <Text style={styles.imagePlaceholderText}>İşlem Sonucu Resim(ler) Seç</Text>
+                </View>
+              </Pressable>
+
+              {displayTamamlandiImages.length > 0 && (
+                <View style={styles.imageSliderContainer}>
+                  {displayTamamlandiImages.length > 1 && (
+                    <Pressable 
+                      style={[styles.sliderBtn, styles.sliderBtnLeft]} 
+                      onPress={() => setCurrentTamamlandiImageIndex(prev => prev > 0 ? prev - 1 : prev)}
+                    >
+                      <MaterialCommunityIcons name="chevron-left" size={30} color="#fff" />
+                    </Pressable>
+                  )}
+                  
+                  <Pressable onPress={() => navigation.navigate('ResimGoruntuleme', { images: displayTamamlandiImages, initialIndex: currentTamamlandiImageIndex, baslik: 'İşlem Sonucu Görseli' })}>
+                    <Image source={{ uri: displayTamamlandiImages[currentTamamlandiImageIndex] }} style={styles.attachedImage} />
+                  </Pressable>
+                  
+                  <Pressable style={styles.deleteImageBtn} onPress={() => removeTamamlandiImage(currentTamamlandiImageIndex)}>
+                    <MaterialCommunityIcons name="delete" size={24} color="#ef4444" />
+                  </Pressable>
+
+                  {displayTamamlandiImages.length > 1 && (
+                    <Pressable 
+                      style={[styles.sliderBtn, styles.sliderBtnRight]} 
+                      onPress={() => setCurrentTamamlandiImageIndex(prev => prev < displayTamamlandiImages.length - 1 ? prev + 1 : prev)}
+                    >
+                      <MaterialCommunityIcons name="chevron-right" size={30} color="#fff" />
+                    </Pressable>
+                  )}
+                  
+                  {displayTamamlandiImages.length > 1 && (
+                    <View style={styles.imageCounter}>
+                      <Text style={styles.imageCounterText}>{currentTamamlandiImageIndex + 1} / {displayTamamlandiImages.length}</Text>
+                    </View>
+                  )}
                 </View>
               )}
-            </Pressable>
+            </>
           ) : (
-            tamamlandiResmi ? (
-              <Image source={{ uri: tamamlandiResmi }} style={styles.attachedImage} />
+            displayTamamlandiImages.length > 0 ? (
+              <View style={styles.imageSliderContainer}>
+                {displayTamamlandiImages.length > 1 && (
+                  <Pressable 
+                    style={[styles.sliderBtn, styles.sliderBtnLeft]} 
+                    onPress={() => setCurrentTamamlandiImageIndex(prev => prev > 0 ? prev - 1 : prev)}
+                  >
+                    <MaterialCommunityIcons name="chevron-left" size={30} color="#fff" />
+                  </Pressable>
+                )}
+                
+                <Pressable onPress={() => navigation.navigate('ResimGoruntuleme', { images: displayTamamlandiImages, initialIndex: currentTamamlandiImageIndex, baslik: 'İşlem Sonucu Görseli' })}>
+                  <Image source={{ uri: displayTamamlandiImages[currentTamamlandiImageIndex] }} style={styles.attachedImage} />
+                </Pressable>
+
+                {displayTamamlandiImages.length > 1 && (
+                  <Pressable 
+                    style={[styles.sliderBtn, styles.sliderBtnRight]} 
+                    onPress={() => setCurrentTamamlandiImageIndex(prev => prev < displayTamamlandiImages.length - 1 ? prev + 1 : prev)}
+                  >
+                    <MaterialCommunityIcons name="chevron-right" size={30} color="#fff" />
+                  </Pressable>
+                )}
+                
+                {displayTamamlandiImages.length > 1 && (
+                  <View style={styles.imageCounter}>
+                    <Text style={styles.imageCounterText}>{currentTamamlandiImageIndex + 1} / {displayTamamlandiImages.length}</Text>
+                  </View>
+                )}
+              </View>
             ) : (
               <Text style={styles.valueBox}>Görsel eklenmedi.</Text>
             )
@@ -328,8 +569,11 @@ export default function SikayetDetayScreen({ route, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme, isDarkMode) => StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f1f5f9' },
+  header: { flexDirection: 'row', alignItems: 'center', padding: 16, paddingTop: 20 },
+  backButton: { marginRight: 16 },
+  title: { fontSize: 20, fontWeight: 'bold' },
   scroll: { padding: 16 },
   card: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 16, elevation: 2, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 5 },
   sectionTitle: { fontSize: 18, fontWeight: 'bold', color: '#1e293b', borderBottomWidth: 1, borderBottomColor: '#e2e8f0', paddingBottom: 8, marginBottom: 12 },
@@ -343,10 +587,17 @@ const styles = StyleSheet.create({
   statusBtnText: { fontWeight: 'bold', color: '#475569', fontSize: 12 },
   input: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, padding: 12, fontSize: 15 },
   textArea: { height: 80, textAlignVertical: 'top' },
-  imagePicker: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderStyle: 'dashed', borderRadius: 8, height: 150, justifyContent: 'center', alignItems: 'center', overflow: 'hidden', marginTop: 8 },
+  imagePicker: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderStyle: 'dashed', borderRadius: 8, height: 80, justifyContent: 'center', alignItems: 'center', overflow: 'hidden', marginTop: 8, marginBottom: 8 },
   imagePlaceholder: { alignItems: 'center' },
-  imagePlaceholderText: { color: '#94a3b8', marginTop: 8 },
+  imagePlaceholderText: { color: '#94a3b8', marginTop: 4 },
+  imageSliderContainer: { width: '100%', height: 200, borderRadius: 8, overflow: 'hidden', position: 'relative', marginTop: 8 },
   imagePreview: { width: '100%', height: '100%', resizeMode: 'cover' },
+  sliderBtn: { position: 'absolute', top: '50%', marginTop: -20, width: 40, height: 40, backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 20, justifyContent: 'center', alignItems: 'center', zIndex: 2 },
+  sliderBtnLeft: { left: 10 },
+  sliderBtnRight: { right: 10 },
+  deleteImageBtn: { position: 'absolute', top: 10, right: 10, width: 36, height: 36, backgroundColor: 'rgba(255,255,255,0.9)', borderRadius: 18, justifyContent: 'center', alignItems: 'center', zIndex: 2, elevation: 2 },
+  imageCounter: { position: 'absolute', bottom: 10, alignSelf: 'center', backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12 },
+  imageCounterText: { color: '#fff', fontSize: 12, fontWeight: 'bold' },
   saveBtn: { backgroundColor: '#103d7d', padding: 16, borderRadius: 8, alignItems: 'center', marginTop: 24 },
   saveBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' }
 });

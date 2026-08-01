@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTheme } from '../context/ThemeContext';
 import { StyleSheet, Text, View, ScrollView, Pressable, Alert, RefreshControl, TouchableOpacity } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
@@ -6,6 +7,8 @@ import { supabase } from '../config/supabase';
 import { getFontSize } from '../utils/responsive';
 
 export default function YonetmelikScreen({ navigation, user }) {
+  const { theme, isDarkMode } = useTheme();
+  const styles = getStyles(theme, isDarkMode);
   const [yonetmelikler, setYonetmelikler] = useState([]);
   const [yukleniyor, setYukleniyor] = useState(false);
 
@@ -47,9 +50,6 @@ export default function YonetmelikScreen({ navigation, user }) {
               const { error } = await supabase.from('yonetmelikler').delete().eq('id', id);
               if (error) throw error;
               
-              // Not: Storage'dan silme işlemi için silinecek.dosyaUri kullanılabilir 
-              // ancak gerçek senaryoda bir Cloud Function tetiklemek daha güvenlidir.
-              
               Alert.alert('Başarılı', 'Yönetmelik silindi.');
             } catch (error) {
               console.error('Silme hatası:', error);
@@ -81,11 +81,6 @@ export default function YonetmelikScreen({ navigation, user }) {
   };
 
   const dosyaAc = (yonetmelik) => {
-    console.log('Dosya açılıyor - tur:', yonetmelik.tur);
-    console.log('Dosya açılıyor - dosya_uri:', yonetmelik.dosya_uri);
-    console.log('Dosya açılıyor - baslik:', yonetmelik.baslik);
-    console.log('Dosya açılıyor - dosya_adi:', yonetmelik.dosya_adi);
-    
     if (yonetmelik.tur === 'PDF') {
       navigation.navigate('PDFGoruntuleme', { 
         dosyaUri: yonetmelik.dosya_uri,
@@ -93,7 +88,6 @@ export default function YonetmelikScreen({ navigation, user }) {
         dosyaAdi: yonetmelik.dosya_adi
       });
     } else if (yonetmelik.tur === 'Metin') {
-      // Metin belgelerini ResimGoruntulemeScreen'e yönlendir
       navigation.navigate('ResimGoruntuleme', { 
         imageUrl: yonetmelik.dosya_uri,
         baslik: yonetmelik.baslik,
@@ -119,7 +113,7 @@ export default function YonetmelikScreen({ navigation, user }) {
       >
         <View style={styles.header}>
           <Text style={styles.title}>Yönetmelik ve Kanunlar</Text>
-          {user?.admin && (
+          {(user?.admin || user?.permissions?.canManageYonetmelik) && (
             <Pressable
               style={styles.ekleButton}
               onPress={() => navigation.navigate('YonetmelikEkle')}
@@ -160,7 +154,7 @@ export default function YonetmelikScreen({ navigation, user }) {
                         {yonetmelik.baslik}
                       </Text>
                     </View>
-                    {user?.admin && (
+                    {(user?.admin || user?.permissions?.canManageYonetmelik) && (
                       <TouchableOpacity 
                         style={styles.deleteIconButton} 
                         onPress={() => yonetmelikSil(yonetmelik.id)}
@@ -206,7 +200,7 @@ export default function YonetmelikScreen({ navigation, user }) {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme, isDarkMode) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#eef2f8',
@@ -223,11 +217,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: getFontSize(24),
     fontWeight: '700',
-    color: '#103d7d',
+    color: theme.primary,
     flex: 1,
   },
   ekleButton: {
-    backgroundColor: '#103d7d',
+    backgroundColor: theme.primary,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
@@ -236,7 +230,7 @@ const styles = StyleSheet.create({
   },
   ekleButtonText: {
     color: '#fff',
-    fontWeight: '600', // Keep original fontWeight
+    fontWeight: '600',
     marginLeft: 6,
     fontSize: getFontSize(14),
   },
@@ -268,7 +262,7 @@ const styles = StyleSheet.create({
   },
   card: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: theme.surface,
     borderRadius: 12,
     overflow: 'hidden',
     shadowColor: '#000',

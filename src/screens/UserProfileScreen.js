@@ -27,8 +27,17 @@ export default function UserProfileScreen({ user, route, navigation }) {
     can_send_message: user?.canSendMessage !== false,
     tc_no: '',
     baba_adi: '',
+    anne_adi: '',
+    email: '',
+    telefon: '',
+    acil_yakini: '',
+    acil_telefon: '',
     profile_picture: null,
-    clothing_sizes: {}
+    clothing_sizes: {},
+    password: '',
+    eski_sifre: '',
+    yeni_sifre: '',
+    yeni_sifre_tekrar: ''
   });
 
   useEffect(() => {
@@ -57,8 +66,15 @@ export default function UserProfileScreen({ user, route, navigation }) {
           can_send_message: data.can_send_message !== false,
           tc_no: data.tc_no || '',
           baba_adi: data.baba_adi || '',
+          anne_adi: data.anne_adi || '',
+          email: data.email || '',
+          telefon: data.telefon || '',
+          acil_yakini: data.acil_yakini || '',
+          acil_telefon: data.acil_telefon || '',
+          password: data.password || '',
           profile_picture: data.profile_picture || null,
-          clothing_sizes: data.clothing_sizes || {}
+          clothing_sizes: data.permissions?.clothing_sizes || data.clothing_sizes || {},
+          permissions: data.permissions || {}
         });
       }
     } catch (error) {
@@ -113,6 +129,11 @@ export default function UserProfileScreen({ user, route, navigation }) {
           sicil: profile.sicil,
           tc_no: profile.tc_no,
           baba_adi: profile.baba_adi,
+          anne_adi: profile.anne_adi,
+          email: profile.email,
+          telefon: profile.telefon,
+          acil_yakini: profile.acil_yakini,
+          acil_telefon: profile.acil_telefon,
           profile_picture: profile.profile_picture,
           clothing_sizes: profile.clothing_sizes
         })
@@ -124,6 +145,36 @@ export default function UserProfileScreen({ user, route, navigation }) {
     } catch (error) {
       console.error("Kaydetme hatası:", error);
       Alert.alert("Hata", "Bilgiler kaydedilemedi. Supabase veritabanında sütunların (tc_no, baba_adi vb.) eklendiğinden emin olun.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePasswordUpdate = async () => {
+    if (!profile.eski_sifre || !profile.yeni_sifre || !profile.yeni_sifre_tekrar) {
+      Alert.alert("Uyarı", "Lütfen şifre alanlarını eksiksiz doldurun.");
+      return;
+    }
+    if (profile.eski_sifre !== profile.password) {
+      Alert.alert("Hata", "Eski şifreniz yanlış.");
+      return;
+    }
+    if (profile.yeni_sifre !== profile.yeni_sifre_tekrar) {
+      Alert.alert("Hata", "Yeni şifre ile yeni şifre tekrarı eşleşmiyor.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const { error } = await supabase
+        .from('users')
+        .update({ password: profile.yeni_sifre })
+        .eq('username', profile.username);
+      if (error) throw error;
+      Alert.alert("Başarılı", "Şifreniz başarıyla güncellendi.");
+      setProfile(prev => ({ ...prev, password: profile.yeni_sifre, eski_sifre: '', yeni_sifre: '', yeni_sifre_tekrar: '' }));
+    } catch (error) {
+      console.error("Şifre hatası:", error);
+      Alert.alert("Hata", "Şifre güncellenemedi.");
     } finally {
       setSaving(false);
     }
@@ -167,38 +218,100 @@ export default function UserProfileScreen({ user, route, navigation }) {
           <Text style={styles.userRankText}>{profile.rank}</Text>
         </View>
 
+        {/* Dilekçe Butonu */}
+        <TouchableOpacity 
+          style={[styles.saveButton, { backgroundColor: '#10b981', marginTop: -10, marginBottom: 20, flexDirection: 'row', justifyContent: 'center' }]} 
+          onPress={() => navigation.navigate('Dilekce')}
+        >
+          <MaterialCommunityIcons name="text-box-edit-outline" size={20} color="#fff" style={{ marginRight: 8 }} />
+          <Text style={styles.saveButtonText}>Dilekçe Yaz / Dilekçelerim</Text>
+        </TouchableOpacity>
+
         {/* Temel Bilgiler */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Temel Bilgiler</Text>
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Ad</Text>
-            <TextInput style={styles.input} value={profile.first_name} onChangeText={(v) => setProfile(p => ({...p, first_name: v}))} />
+            <TextInput style={[styles.input, styles.disabledInput]} value={profile.first_name} editable={false} />
           </View>
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Soyad</Text>
-            <TextInput style={styles.input} value={profile.last_name} onChangeText={(v) => setProfile(p => ({...p, last_name: v}))} />
+            <TextInput style={[styles.input, styles.disabledInput]} value={profile.last_name} editable={false} />
           </View>
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Rütbe / Ünvan</Text>
-            <TextInput style={styles.input} value={profile.rank} onChangeText={(v) => setProfile(p => ({...p, rank: v}))} />
+            <TextInput style={[styles.input, styles.disabledInput]} value={profile.rank} editable={false} />
           </View>
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Sicil No</Text>
-            <TextInput style={styles.input} value={profile.sicil} onChangeText={(v) => setProfile(p => ({...p, sicil: v}))} />
+            <TextInput style={[styles.input, styles.disabledInput]} value={profile.sicil} editable={false} />
           </View>
-        </View>
-
-        {/* Kişisel Bilgiler */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Kişisel Bilgiler</Text>
           <View style={styles.inputGroup}>
             <Text style={styles.label}>TC Kimlik No</Text>
-            <TextInput style={styles.input} value={profile.tc_no} onChangeText={(v) => setProfile(p => ({...p, tc_no: v}))} keyboardType="numeric" maxLength={11} />
+            <TextInput style={[styles.input, styles.disabledInput]} value={profile.tc_no} editable={false} />
           </View>
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Baba Adı</Text>
-            <TextInput style={styles.input} value={profile.baba_adi} onChangeText={(v) => setProfile(p => ({...p, baba_adi: v}))} />
+            <TextInput style={[styles.input, styles.disabledInput]} value={profile.baba_adi} editable={false} />
           </View>
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Anne Adı</Text>
+            <TextInput style={[styles.input, styles.disabledInput]} value={profile.anne_adi} editable={false} />
+          </View>
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>E-mail</Text>
+            <TextInput style={styles.input} value={profile.email} onChangeText={(v) => setProfile(p => ({...p, email: v}))} keyboardType="email-address" autoCapitalize="none" />
+          </View>
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Telefon Numarası</Text>
+            <TextInput style={styles.input} value={profile.telefon} onChangeText={(v) => setProfile(p => ({...p, telefon: v}))} keyboardType="phone-pad" />
+          </View>
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Acil Durumlarda Haber Verilecek Yakını</Text>
+            <TextInput style={styles.input} value={profile.acil_yakini} onChangeText={(v) => setProfile(p => ({...p, acil_yakini: v}))} />
+          </View>
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Acil Durum Telefon Numarası</Text>
+            <TextInput style={styles.input} value={profile.acil_telefon} onChangeText={(v) => setProfile(p => ({...p, acil_telefon: v}))} keyboardType="phone-pad" />
+          </View>
+          <TouchableOpacity style={styles.saveButton} onPress={handleSave} disabled={saving}>
+            {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveButtonText}>Bilgileri Kaydet</Text>}
+          </TouchableOpacity>
+        </View>
+
+        {/* Şifre Değiştirme */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Şifre Değiştirme</Text>
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Eski Şifre</Text>
+            <TextInput
+              style={styles.input}
+              value={profile.eski_sifre}
+              onChangeText={(text) => setProfile({ ...profile, eski_sifre: text })}
+              secureTextEntry
+            />
+          </View>
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Yeni Şifre</Text>
+            <TextInput
+              style={styles.input}
+              value={profile.yeni_sifre}
+              onChangeText={(text) => setProfile({ ...profile, yeni_sifre: text })}
+              secureTextEntry
+            />
+          </View>
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Yeni Şifre Tekrar</Text>
+            <TextInput
+              style={styles.input}
+              value={profile.yeni_sifre_tekrar}
+              onChangeText={(text) => setProfile({ ...profile, yeni_sifre_tekrar: text })}
+              secureTextEntry
+            />
+          </View>
+          <TouchableOpacity style={[styles.saveButton, { backgroundColor: '#eab308' }]} onPress={handlePasswordUpdate} disabled={saving}>
+            {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveButtonText}>Şifre Güncelle</Text>}
+          </TouchableOpacity>
         </View>
 
         {/* Kıyafet Bedenleri */}
@@ -215,6 +328,9 @@ export default function UserProfileScreen({ user, route, navigation }) {
               />
             </View>
           ))}
+          <TouchableOpacity style={styles.saveButton} onPress={handleSave} disabled={saving}>
+            {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveButtonText}>Kıyafet Bilgilerini Kaydet</Text>}
+          </TouchableOpacity>
         </View>
 
         {/* Sistem Bilgileri (Read-Only) */}
@@ -233,10 +349,6 @@ export default function UserProfileScreen({ user, route, navigation }) {
             <TextInput style={[styles.input, styles.disabledInput]} value={profile.can_send_message ? 'Açık' : 'Kapalı'} editable={false} />
           </View>
         </View>
-
-        <TouchableOpacity style={styles.saveButton} onPress={handleSave} disabled={saving}>
-          {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveButtonText}>Kaydet</Text>}
-        </TouchableOpacity>
 
       </ScrollView>
     </SafeAreaView>

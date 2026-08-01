@@ -2,13 +2,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import { SafeAreaView, StyleSheet, Text, View, Pressable, ScrollView, TextInput, Alert, Platform, Linking, Dimensions, ActivityIndicator, TouchableOpacity, KeyboardAvoidingView } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as Clipboard from 'expo-clipboard';
 import { WebView } from 'react-native-webview';
+import { PDFDocument, rgb, degrees, StandardFonts } from 'pdf-lib';
 
 export default function PDFGoruntulemeScreen({ route, navigation }) {
-  const { dosyaUri, baslik, dosyaAdi } = route.params || {};
+  const { dosyaUri, baslik, dosyaAdi, iptalBilgisi } = route.params || {};
   const [aramaMetni, setAramaMetni] = useState('');
   const [loading, setLoading] = useState(true);
   const [formattedUri, setFormattedUri] = useState(null);
@@ -21,6 +22,105 @@ export default function PDFGoruntulemeScreen({ route, navigation }) {
   const [isLocalNetwork, setIsLocalNetwork] = useState(false);
   const webViewRef = useRef(null);
   const searchTimeoutRef = useRef(null);
+
+  // —— İptal filigranı için JavaScript kodu ——
+  const buildSehvenIptalJS = (iptalNedeni, iptalTarihi, iptalEden) => {
+    const nedeni = (iptalNedeni || '').replace(/'/g, "\\'");
+    const tarihi = (iptalTarihi || '').replace(/'/g, "\\'");
+    const edenStr = (iptalEden || '').replace(/'/g, "\\'");
+    return `
+      (function() {
+        if (document.getElementById('ez-iptal-overlay')) return;
+        var overlay = document.createElement('div');
+        overlay.id = 'ez-iptal-overlay';
+        overlay.style.cssText = [
+          'position: fixed',
+          'top: 0',
+          'left: 0',
+          'width: 100vw',
+          'height: 100vh',
+          'display: flex',
+          'flex-direction: column',
+          'align-items: center',
+          'justify-content: center',
+          'pointer-events: none',
+          'z-index: 99999',
+        ].join(';');
+
+        var stamp = document.createElement('div');
+        stamp.style.cssText = [
+          'transform: rotate(-35deg)',
+          'border: 6px solid rgba(220,38,38,0.75)',
+          'border-radius: 12px',
+          'padding: 16px 32px',
+          'text-align: center',
+          'background: rgba(255,255,255,0.08)',
+        ].join(';');
+
+        var mainText = document.createElement('div');
+        mainText.textContent = '\u0130PTAL ED\u0130LM\u0130\u015ET\u0130R';
+        mainText.style.cssText = 'color: rgba(220,38,38,0.85); font-size: 36px; font-weight: 900; letter-spacing: 4px; font-family: Arial, sans-serif; line-height: 1.1;';
+        stamp.appendChild(mainText);
+        overlay.appendChild(stamp);
+
+        // Alt bilgi satırı
+        var infoBox = document.createElement('div');
+        infoBox.style.cssText = [
+          'margin-top: 28px',
+          'background: rgba(254,242,242,0.92)',
+          'border: 1.5px solid rgba(220,38,38,0.4)',
+          'border-radius: 8px',
+          'padding: 12px 20px',
+          'display: flex',
+          'flex-direction: column',
+          'align-items: flex-start',
+          'max-width: 80vw',
+        ].join(';');
+
+        var createLine = function(label, value) {
+          var row = document.createElement('div');
+          row.style.cssText = 'margin-bottom: 4px; display: flex; flex-direction: row; font-family: Arial, sans-serif; font-size: 14px;';
+          var lbl = document.createElement('strong');
+          lbl.textContent = label + ': ';
+          lbl.style.cssText = 'color: #7f1d1d; margin-right: 6px;';
+          var val = document.createElement('span');
+          val.textContent = value;
+          val.style.cssText = 'color: #991b1b; font-style: italic;';
+          row.appendChild(lbl);
+          row.appendChild(val);
+          return row;
+        };
+
+        if ('${nedeni}') {
+          infoBox.appendChild(createLine('\u0130ptal Nedeni', '${nedeni}'));
+        }
+
+        var edenStr = '${edenStr}';
+        var isim = edenStr, rutbe = '', sicil = '';
+        var parts = edenStr.split('|');
+        if (parts.length >= 3) {
+          isim = parts[0].trim(); rutbe = parts[1].trim(); sicil = parts[2].trim();
+        } else if (edenStr.indexOf('-') > -1) {
+          var dashParts = edenStr.split('-');
+          isim = dashParts[0].trim();
+          sicil = dashParts.slice(1).join('-').trim();
+        }
+
+        infoBox.appendChild(createLine('Kullan\u0131c\u0131', isim));
+        if (rutbe) infoBox.appendChild(createLine('R\u00fctbe', rutbe));
+        if (sicil) infoBox.appendChild(createLine('Sicil', sicil));
+
+        var metaText = document.createElement('div');
+        metaText.textContent = '${tarihi}';
+        metaText.style.cssText = 'color: #b91c1c; font-size: 11px; font-family: Arial, sans-serif; margin-top: 8px; opacity: 0.8; align-self: flex-end;';
+        infoBox.appendChild(metaText);
+
+        overlay.appendChild(infoBox);
+        document.body.appendChild(overlay);
+      })();
+      true;
+    `;
+  };
 
   useEffect(() => {
     navigation.setOptions({
@@ -43,7 +143,7 @@ export default function PDFGoruntulemeScreen({ route, navigation }) {
           const base64Content = dosyaUri.split(';base64,').pop();
           const tmpUri = `${FileSystem.cacheDirectory}temp_view.pdf`;
           await FileSystem.writeAsStringAsync(tmpUri, base64Content, {
-            encoding: FileSystem.EncodingType.Base64,
+            encoding: 'base64',
           });
           finalUri = tmpUri;
         }
@@ -193,6 +293,95 @@ export default function PDFGoruntulemeScreen({ route, navigation }) {
     webViewRef.current?.injectJavaScript(js);
   };
 
+  // PDF'e Kalıcı Filigran Basma Fonksiyonu
+  const applyWatermarkToPdf = async (fileUriOrBase64, isBase64 = false) => {
+    try {
+      let pdfBytes;
+      if (isBase64) {
+        pdfBytes = fileUriOrBase64;
+      } else {
+        const base64Content = await FileSystem.readAsStringAsync(fileUriOrBase64, { encoding: 'base64' });
+        pdfBytes = base64Content;
+      }
+
+      const pdfDoc = await PDFDocument.load(pdfBytes);
+      const helveticaFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+      const helveticaOblique = await pdfDoc.embedFont(StandardFonts.HelveticaOblique);
+      
+      const pages = pdfDoc.getPages();
+      const nedeni = iptalBilgisi?.iptal_nedeni || '';
+      const tarihi = iptalBilgisi?.iptal_tarihi || '';
+
+      const replaceTurkishChars = (str) => {
+        if (!str) return '';
+        return str
+          .replace(/ğ/g, 'g').replace(/Ğ/g, 'G')
+          .replace(/ü/g, 'u').replace(/Ü/g, 'U')
+          .replace(/ş/g, 's').replace(/Ş/g, 'S')
+          .replace(/ı/g, 'i').replace(/İ/g, 'I')
+          .replace(/ö/g, 'o').replace(/Ö/g, 'O')
+          .replace(/ç/g, 'c').replace(/Ç/g, 'C');
+      };
+      
+      const rawKullanici = iptalBilgisi?.iptal_eden_kullanici || '';
+      let isim = rawKullanici, rutbe = '', sicil = '';
+      const parts = rawKullanici.split('|');
+      if (parts.length >= 3) {
+        isim = parts[0].trim(); rutbe = parts[1].trim(); sicil = parts[2].trim();
+      } else if (rawKullanici.includes('-')) {
+        const dashParts = rawKullanici.split('-');
+        isim = dashParts[0].trim();
+        sicil = dashParts.slice(1).join('-').trim();
+      }
+
+      const safeNedeni = replaceTurkishChars(nedeni);
+      const safeIsim = replaceTurkishChars(isim);
+      const safeRutbe = replaceTurkishChars(rutbe);
+      const safeSicil = replaceTurkishChars(sicil);
+
+      for (const page of pages) {
+        const { width, height } = page.getSize();
+        
+        let currentX = width / 2 - 150;
+        let currentY = height / 2 + 50;
+        const angleRad = -35 * Math.PI / 180;
+        const sinA = Math.sin(angleRad);
+        const cosA = Math.cos(angleRad);
+
+        const drawNextLine = (text, size, font, D) => {
+          if (!text || text.trim() === '' || text.endsWith(': ')) return;
+          page.drawText(text, {
+            x: currentX,
+            y: currentY,
+            size: size,
+            font: font,
+            color: rgb(0.86, 0.15, 0.15),
+            rotate: degrees(-35),
+            opacity: 0.75,
+          });
+          currentX += D * sinA;
+          currentY -= D * cosA;
+        };
+
+        drawNextLine('IPTAL EDILMISTIR', 44, helveticaFont, 45);
+        drawNextLine(safeNedeni ? `Iptal Sebebi: ${safeNedeni}` : '', 18, helveticaOblique, 24);
+        drawNextLine(`Kullanici: ${safeIsim}`, 18, helveticaOblique, 24);
+        if (safeRutbe) drawNextLine(`Rutbe: ${safeRutbe}`, 18, helveticaOblique, 24);
+        if (safeSicil) drawNextLine(`Sicil: ${safeSicil}`, 18, helveticaOblique, 24);
+      }
+
+      const modifiedBase64 = await pdfDoc.saveAsBase64();
+      const safeFileName = (dosyaAdi || 'belge.pdf').replace(/\s+/g, '_').replace(/[^a-zA-Z0-9._-]/g, '') || 'belge.pdf';
+      const tmpUri = `${FileSystem.cacheDirectory}watermarked_${safeFileName.endsWith('.pdf') ? safeFileName : safeFileName + '.pdf'}`;
+      
+      await FileSystem.writeAsStringAsync(tmpUri, modifiedBase64, { encoding: 'base64' });
+      return tmpUri;
+    } catch (e) {
+      console.warn("Watermark hatası", e);
+      return null;
+    }
+  };
+
   const handlePdfIndir = async () => {
     try {
       setLoading(true);
@@ -205,18 +394,27 @@ export default function PDFGoruntulemeScreen({ route, navigation }) {
 
       if (dosyaUri.startsWith('data:')) {
         const base64Content = dosyaUri.split(';base64,').pop();
-        const tmpUri = `${FileSystem.cacheDirectory}${safeFileName.endsWith('.pdf') ? safeFileName : safeFileName + '.pdf'}`;
-        await FileSystem.writeAsStringAsync(tmpUri, base64Content, {
-          encoding: FileSystem.EncodingType.Base64,
-        });
-        fileUri = tmpUri;
+        if (iptalBilgisi?.iptal_edildi) {
+          const markedUri = await applyWatermarkToPdf(base64Content, true);
+          if (markedUri) fileUri = markedUri;
+        } else {
+          const tmpUri = `${FileSystem.cacheDirectory}${safeFileName.endsWith('.pdf') ? safeFileName : safeFileName + '.pdf'}`;
+          await FileSystem.writeAsStringAsync(tmpUri, base64Content, { encoding: 'base64' });
+          fileUri = tmpUri;
+        }
       } else if (dosyaUri.startsWith('http')) {
-        // Uzaktan gelen dosyayı önce yerel önbelleğe indir (Hata payını azaltır)
         const downloadResult = await FileSystem.downloadAsync(
           dosyaUri,
           FileSystem.cacheDirectory + safeFileName
         );
         fileUri = downloadResult.uri;
+        if (iptalBilgisi?.iptal_edildi) {
+          const markedUri = await applyWatermarkToPdf(fileUri, false);
+          if (markedUri) fileUri = markedUri;
+        }
+      } else if (dosyaUri.startsWith('file:') && iptalBilgisi?.iptal_edildi) {
+         const markedUri = await applyWatermarkToPdf(dosyaUri, false);
+         if (markedUri) fileUri = markedUri;
       }
 
       if (await Sharing.isAvailableAsync()) {
@@ -234,18 +432,28 @@ export default function PDFGoruntulemeScreen({ route, navigation }) {
 
   const handlePdfYazdir = async () => {
     try {
-      // Android'de arama yapmak için dosyayı harici tarayıcıda veya sistem PDF okuyucusunda açmak gerekir
-      if (Platform.OS === 'android' && dosyaUri.startsWith('http')) {
-        const supported = await Linking.canOpenURL(dosyaUri);
-        if (supported) {
-          await Linking.openURL(dosyaUri);
-        } else {
-          handlePdfIndir(); // Paylaşma arayüzünü açar
+      let finalUri = dosyaUri;
+
+      if (iptalBilgisi?.iptal_edildi) {
+        setLoading(true);
+        if (dosyaUri.startsWith('data:')) {
+           const base64Content = dosyaUri.split(';base64,').pop();
+           const marked = await applyWatermarkToPdf(base64Content, true);
+           if (marked) finalUri = marked;
+        } else if (dosyaUri.startsWith('http')) {
+           const safeFileName = 'temp_print.pdf';
+           const downloadResult = await FileSystem.downloadAsync(dosyaUri, FileSystem.cacheDirectory + safeFileName);
+           const marked = await applyWatermarkToPdf(downloadResult.uri, false);
+           if (marked) finalUri = marked;
+        } else if (dosyaUri.startsWith('file:')) {
+           const marked = await applyWatermarkToPdf(dosyaUri, false);
+           if (marked) finalUri = marked;
         }
-      } else {
-        // iOS'ta Print.printAsync harika bir "Arama" ve "İşaretleme" içeren önizleme açar
-        await Print.printAsync({ uri: dosyaUri, isLandscape: false });
+        setLoading(false);
       }
+
+      // Tüm platformlarda doğrudan yazdırma penceresini aç
+      await Print.printAsync({ uri: finalUri, isLandscape: false });
     } catch (printError) {
       console.error('Yazdırma hatası:', printError);
       Alert.alert('Hata', 'Yazdırma ekranı açılamadı.');
@@ -309,6 +517,20 @@ export default function PDFGoruntulemeScreen({ route, navigation }) {
             </Text>
           </View>
         </View>
+        {/* İptal uyarı banner'ı */}
+        {iptalBilgisi?.iptal_edildi && (
+          <View style={styles.iptalBanner}>
+            <MaterialCommunityIcons name="cancel" size={18} color="#fff" />
+            <View style={{ flex: 1, marginLeft: 8 }}>
+              <Text style={styles.iptalBannerTitle}>SEHVEN İPTAL EDİLMİŞTİR</Text>
+              {iptalBilgisi.iptal_nedeni ? (
+                <Text style={styles.iptalBannerNeden} numberOfLines={2}>
+                  İptal Nedeni: {iptalBilgisi.iptal_nedeni}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        )}
       </View>
 
       <View style={styles.aramaContainer}>
@@ -440,7 +662,21 @@ export default function PDFGoruntulemeScreen({ route, navigation }) {
             source={{ uri: formattedUri }}
             ref={webViewRef}
             style={styles.webView}
-            onLoad={() => setLoading(false)}
+            onLoad={() => {
+              setLoading(false);
+              // İptal edilmiş tutanak ise filigran inject et
+              if (iptalBilgisi?.iptal_edildi) {
+                const js = buildSehvenIptalJS(
+                  iptalBilgisi.iptal_nedeni,
+                  iptalBilgisi.iptal_tarihi,
+                  iptalBilgisi.iptal_eden_kullanici
+                );
+                // Kısa gecikme: PDF renderı tamamlansın
+                setTimeout(() => {
+                  webViewRef.current?.injectJavaScript(js);
+                }, 600);
+              }
+            }}
             onMessage={onMessage}
             originWhitelist={['file://*', 'http://*', 'https://*', 'data:*']}
             allowFileAccess={true}
@@ -492,6 +728,27 @@ const styles = StyleSheet.create({
     padding: 20,
     borderBottomWidth: 1,
     borderBottomColor: '#eef2f8',
+  },
+  iptalBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#dc2626',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginTop: 10,
+  },
+  iptalBannerTitle: {
+    color: '#fff',
+    fontWeight: '900',
+    fontSize: 14,
+    letterSpacing: 1,
+  },
+  iptalBannerNeden: {
+    color: '#fecaca',
+    fontSize: 12,
+    marginTop: 2,
+    fontStyle: 'italic',
   },
   bilgiContainer: {
     marginBottom: 8,

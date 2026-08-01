@@ -5,10 +5,16 @@ import {
   TextInput, TouchableOpacity, Alert, ActivityIndicator 
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { Picker } from '@react-native-picker/picker';
+
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import { getFontSize } from '../utils/responsive';
+import LiveOcrScanner from '../components/LiveOcrScanner';
+import ChoiceDropdown from '../components/ChoiceDropdown';
+import { fetchPastDataByTC } from '../utils/pastDataHelper';
 import { supabase } from '../config/supabase';
+import { getUsersWithCache } from '../utils/userCache';
 import { captureRef } from 'react-native-view-shot';
 import { Asset } from 'expo-asset'; // Asset yüklemek için
 import * as FileSystem from 'expo-file-system/legacy';
@@ -116,19 +122,39 @@ function buildPrintHtml(kayit) {
       <meta charset="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <style>
-        @page { size: A4 portrait; margin: 3mm; } /* Kenar boşlukları daha da azaltıldı */
+        @page { size: A4 portrait; margin: 3mm; }
         * { box-sizing: border-box; }
-        body { font-family: Arial, sans-serif; margin: 0; padding: 0; color: #000; background: #fff; font-size: 8px; } /* Font boyutu daha da azaltıldı */
-        .sheet { width: 100%; border: 1.5px solid #000; padding: 8px; }
-        .header-logo { max-width: 50px; max-height: 50px; margin: 0 auto; display: block; } /* Logo stili */
-        .header-left { width: 20%; text-align: center; } /* Logo için hizalama */
-        .header-row { display: flex; align-items: center; padding-bottom: 8px; border-bottom: 1px solid #000; } /* Padding azaltıldı */
+        html, body {
+          height: 100%;
+          margin: 0;
+          padding: 0;
+        }
+        body {
+          font-family: Arial, sans-serif;
+          color: #000;
+          background: #fff;
+          font-size: 8px;
+          overflow-x: hidden;
+        }
+        .sheet {
+          width: 100%;
+          min-height: 285mm;
+          border: 1.5px solid #000;
+          padding: 8px;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+        }
+        .header-logo { max-width: 50px; max-height: 50px; margin: 0 auto; display: block; }
+        .header-left { width: 20%; text-align: center; }
+        .header-row { display: flex; align-items: center; padding-bottom: 8px; border-bottom: 1px solid #000; }
         .header-left, .header-right { width: 20%; }
         .header-center { width: 60%; text-align: center; font-weight: bold; }
         .header-center div { font-size: 12px; line-height: 1.1; } /* Font boyutu ve satır yüksekliği azaltıldı */
         .seri { text-align: right; font-weight: bold; padding-top: 6px; } /* Padding azaltıldı */
         .section-title { background: #f2f2f2; text-align: center; font-weight: bold; padding: 3px; border-top: 1px solid #000; border-bottom: 1px solid #000; margin: 6px 0; } /* Padding ve margin azaltıldı */
         table.form { width: 100%; border-collapse: collapse; margin-bottom: 4px; table-layout: fixed; } /* Margin azaltıldı ve kaymaları önlemek için fixed yapıldı */
+        .stretchable-table { flex-grow: 1; display: table; }
         table.form td, table.form th { border: 1px solid #000; padding: 2px 4px; vertical-align: top; } /* Padding azaltıldı */
         .label-cell { width: 32%; font-weight: bold; background: #fafafa; }
         .value-cell { width: 68%; }
@@ -165,10 +191,9 @@ function buildPrintHtml(kayit) {
 
         <div class="section-title">Belediye Ücret Tarifesi Bildirim Tebliği</div>
 
-        <table class="form">
+        <table class="form stretchable-table">
           <tr>
-            <td class="label-cell" style="width: 20%;">Kişi Türü</td>
-            <td class="value-cell" colspan="5" style="padding: 0;">
+            <td colspan="6" style="padding: 0;">
               <table style="width:100%; border-collapse: collapse; border: none; height: 100%;">
                 <tr>
                   <td style="width: 50%; border: none; border-right: 1px solid #000; background: #DAEEF3; padding: 4px 10px;">
@@ -242,7 +267,7 @@ function buildPrintHtml(kayit) {
         </table>
 
         <div class="section-title">Tahakkuk Edilecek Maddeler</div>
-        <table class="form">
+        <table class="form stretchable-table">
           ${selectedMaddelerHtml}
         </table>
 
@@ -259,7 +284,7 @@ function buildPrintHtml(kayit) {
         </div>
 
         <div class="section-title">İşlemi Yapan Belediye Zabıta Görevlileri</div>
-        <table class="signer-table">
+        <table class="signer-table stretchable-table">
           <thead>
             <tr>
               <th>Adı Soyadı</th>
@@ -288,49 +313,9 @@ function buildPrintHtml(kayit) {
   `;
 }
 
-const ChoiceDropdown = memo(({ label, value, placeholder, options, onChange, disabled = false }) => {
-  const [open, setOpen] = useState(false);
 
-  return (
-    <View style={styles.dropdownGroup}>
-      <Text style={styles.microLabel}>{label}</Text>
-      <Pressable
-        style={[styles.dropdownButton, disabled && styles.dropdownButtonDisabled]}
-        onPress={() => {
-          if (!disabled) {
-            setOpen((prev) => !prev);
-          }
-        }}
-      >
-        <Text style={[styles.dropdownButtonText, !value && styles.dropdownPlaceholder]}>
-          {value || placeholder}
-        </Text>
-        <MaterialCommunityIcons name={open ? 'chevron-up' : 'chevron-down'} size={20} color="#103d7d" />
-      </Pressable>
-
-      {open ? (
-        <View style={styles.dropdownList}>
-          <ScrollView nestedScrollEnabled style={styles.dropdownScroll} nestedScrollEnabled={true}>
-            {options.map((option, index) => (
-              <Pressable
-                key={`${option}-${index}`}
-                style={styles.dropdownItem}
-                onPress={() => {
-                  onChange(option);
-                  setOpen(false);
-                }}
-              >
-                <Text style={[styles.dropdownItemText, value === option && styles.dropdownItemSelectedText]}>{option}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
-      ) : null}
-    </View>
-  );
-});
-
-const BelediyeUcretTarifesiScreen = ({ navigation, user }) => {
+const BelediyeUcretTarifesiScreen = ({ navigation, route, user }) => {
+  const { recordToEdit, prefillData } = route?.params || {};
   const [seriNo, setSeriNo] = useState('');
   const [form, setForm] = useState({
     adiSoyadi: '', evAdresi: '', isAdresi: '', babaAdi: '', dogumYeri: '', dogumTarihi: '',
@@ -345,6 +330,89 @@ const BelediyeUcretTarifesiScreen = ({ navigation, user }) => {
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [logoBase64, setLogoBase64] = useState(null); // Logo Base64 state'i
   const [yukleniyor, setYukleniyor] = useState(false);
+
+  useEffect(() => {
+    const loadLogo = async () => {
+      try {
+        if (Platform.OS === 'web') {
+          return;
+        }
+        const asset = Asset.fromModule(require('../../mudanyabelediyelogo.png'));
+        await asset.downloadAsync();
+        const base64 = await FileSystem.readAsStringAsync(asset.localUri || asset.uri, {
+          encoding: 'base64',
+        });
+        setLogoBase64(`data:${asset.type};base64,${base64}`);
+      } catch (error) {
+        console.error('Logo yüklenirken hata oluştu:', error);
+      }
+    };
+    loadLogo();
+  }, []);
+
+  const [kullanicilar, setKullanicilar] = useState([]);
+  const [ocrVisible, setOcrVisible] = useState(false);
+
+  // Load users for dropdowns
+  useEffect(() => {
+    const loadUsers = async () => {
+      try {
+        const users = await getUsersWithCache();
+        setKullanicilar(users);
+      } catch (e) {
+        console.error('Kullanıcıları yüklerken hata:', e);
+      }
+    };
+    loadUsers();
+  }, []);
+
+  // When navigating from the list with a record to edit, pre‑fill the form
+  useEffect(() => {
+    if (recordToEdit) {
+      const detay = recordToEdit.detaylar || {};
+      setSeriNo(recordToEdit.seri_no || recordToEdit.seriNo || '');
+      setKisiTuru(detay.kisiTuru || recordToEdit.kisiTuru || null);
+      setSeciliMadde(detay.seciliMadde || recordToEdit.seciliMadde || null);
+      // Merge all fields that match our form keys
+      setForm(prev => ({
+        ...prev,
+        ...detay,
+        ...recordToEdit,
+        // Explicitly map fields that may be nested differently
+        adiSoyadi: detay.adiSoyadi || recordToEdit.adiSoyadi || '',
+        evAdresi: detay.evAdresi || recordToEdit.evAdresi || '',
+        isAdresi: detay.isAdresi || recordToEdit.isAdresi || '',
+        babaAdi: detay.babaAdi || recordToEdit.babaAdi || '',
+        dogumYeri: detay.dogumYeri || recordToEdit.dogumYeri || '',
+        dogumTarihi: detay.dogumTarihi || recordToEdit.dogumTarihi || '',
+        il: detay.il || recordToEdit.il || '',
+        ilce: detay.ilce || recordToEdit.ilce || '',
+        mahalle: detay.mahalle || recordToEdit.mahalle || '',
+        tcNo: detay.tcNo || recordToEdit.tcNo || '',
+        vergiNo: detay.vergiNo || recordToEdit.vergiNo || '',
+        vergiDairesi: detay.vergiDairesi || recordToEdit.vergiDairesi || '',
+        faaliyet: detay.faaliyet || recordToEdit.faaliyet || '',
+        tel: detay.tel || recordToEdit.tel || '',
+        aciklama: detay.aciklama || recordToEdit.aciklama || '',
+        muhurBedeli: detay.muhurBedeli || recordToEdit.muhurBedeli || '',
+        muhurZayi: detay.muhurZayi || recordToEdit.muhurZayi || '',
+        isyeriAcma: detay.isyeriAcma || recordToEdit.isyeriAcma || '',
+        seyyarSatici: detay.seyyarSatici || recordToEdit.seyyarSatici || '',
+        mesafeOlcum: detay.mesafeOlcum || recordToEdit.mesafeOlcum || '',
+        zabita1_ad: detay.zabita1_ad || recordToEdit.zabita1_ad || '',
+        zabita1_rutbe: detay.zabita1_rutbe || recordToEdit.zabita1_rutbe || '',
+        zabita1_sicil: detay.zabita1_sicil || recordToEdit.zabita1_sicil || '',
+        zabita1_birim: detay.zabita1_birim || recordToEdit.zabita1_birim || '',
+        zabita2_ad: detay.zabita2_ad || recordToEdit.zabita2_ad || '',
+        zabita2_rutbe: detay.zabita2_rutbe || recordToEdit.zabita2_rutbe || '',
+        zabita2_sicil: detay.zabita2_sicil || recordToEdit.zabita2_sicil || '',
+        zabita2_birim: detay.zabita2_birim || recordToEdit.zabita2_birim || '',
+      }));
+    }
+  }, [recordToEdit]);
+
+
+  const [lastMatchedTC, setLastMatchedTC] = useState(null);
   const formRef = useRef();
 
   // En son kaydedilen seri no'yu getir
@@ -372,6 +440,7 @@ const BelediyeUcretTarifesiScreen = ({ navigation, user }) => {
       }
 
       const formattedNo = `${prefix}${nextSequence.toString().padStart(6, '0')}`;
+      
       setSeriNo(formattedNo);
     } catch (error) {
       console.error("Seri no yükleme hatası:", error);
@@ -379,43 +448,94 @@ const BelediyeUcretTarifesiScreen = ({ navigation, user }) => {
     }
   }, []);
 
-  // Logo'yu Base64'e dönüştür
-  useEffect(() => {
-    const loadLogo = async () => {
-      try {
-        const asset = Asset.fromModule(require('../../mudanyabelediyelogo.png'));
-        await asset.downloadAsync();
-        const base64 = await FileSystem.readAsStringAsync(asset.localUri || asset.uri, {
-          encoding: 'base64',
-        });
-        setLogoBase64(`data:${asset.type};base64,${base64}`);
-      } catch (error) {
-        console.error("Logo yüklenirken hata oluştu:", error);
-      }
-    };
-    loadLogo();
-  }, []);
+// Removed stray duplicate useEffect block
 
   // Ekran her odaklandığında (açıldığında veya geri dönüldüğünde) seri no ve formu tazele
   useFocusEffect(
     useCallback(() => {
-      sonSeriNoGetir();
       setIsSubmitted(false);
-      setForm({
-        adiSoyadi: '', evAdresi: '', isAdresi: '', babaAdi: '', dogumYeri: '', dogumTarihi: '',
-        il: '', ilce: '', mahalle: '', tcNo: '', vergiNo: '', vergiDairesi: '', faaliyet: '', tel: '', aciklama: '',
-        muhurBedeli: '', muhurZayi: '', isyeriAcma: '', seyyarSatici: '', mesafeOlcum: '',
-        zabita1_ad: user?.firstName + ' ' + user?.lastName || '',
-        zabita1_rutbe: user?.rank || '', zabita1_sicil: user?.sicil || '', zabita1_birim: 'Zabıta Müdürlüğü',
-        zabita2_ad: '', zabita2_rutbe: '', zabita2_sicil: '', zabita2_birim: 'Zabıta Müdürlüğü',
-      });
-      setKisiTuru(null);
-      setSeciliMadde(null);
-    }, [sonSeriNoGetir, user])
+      
+      if (recordToEdit) return; // Edit modundayken formu sıfırlama ve yeni seri no alma
+      
+      sonSeriNoGetir();
+      
+      if (prefillData) {
+        setForm({
+          adiSoyadi: prefillData.adiSoyadi || '', evAdresi: prefillData.evAdresi || '', isAdresi: prefillData.isAdresi || '', 
+          babaAdi: prefillData.babaAdi || '', dogumYeri: prefillData.dogumYeri || '', dogumTarihi: prefillData.dogumTarihi || '',
+          il: prefillData.il || '', ilce: prefillData.ilce || '', mahalle: prefillData.mahalle || '', 
+          tcNo: prefillData.tcKimlikNo || prefillData.tcNo || '', vergiNo: prefillData.vergiNo || '', vergiDairesi: prefillData.vergiDairesi || '', 
+          faaliyet: prefillData.faaliyetKonusu || prefillData.faaliyet || '', tel: prefillData.telefon || prefillData.tel || '', aciklama: prefillData.aciklama || '',
+          muhurBedeli: '', muhurZayi: '', isyeriAcma: '', seyyarSatici: '', mesafeOlcum: '',
+          imzaAd: '', imzaUnvan: '', imzaTc: '',
+          zabita1_ad: user?.firstName + ' ' + user?.lastName || '',
+          zabita1_rutbe: user?.rank || '', zabita1_sicil: user?.sicil || '', zabita1_birim: 'Zabıta Müdürlüğü',
+          zabita2_ad: prefillData.zabita2_ad || '', zabita2_rutbe: prefillData.zabita2_rutbe || '', zabita2_sicil: prefillData.zabita2_sicil || '', zabita2_birim: 'Zabıta Müdürlüğü',
+        });
+        setKisiTuru(null);
+        setSeciliMadde(null);
+      } else {
+        setForm({
+          adiSoyadi: '', evAdresi: '', isAdresi: '', babaAdi: '', dogumYeri: '', dogumTarihi: '',
+          il: '', ilce: '', mahalle: '', tcNo: '', vergiNo: '', vergiDairesi: '', faaliyet: '', tel: '', aciklama: '',
+          muhurBedeli: '', muhurZayi: '', isyeriAcma: '', seyyarSatici: '', mesafeOlcum: '',
+          zabita1_ad: user?.firstName + ' ' + user?.lastName || '',
+          zabita1_rutbe: user?.rank || '', zabita1_sicil: user?.sicil || '', zabita1_birim: 'Zabıta Müdürlüğü',
+          zabita2_ad: '', zabita2_rutbe: '', zabita2_sicil: '', zabita2_birim: 'Zabıta Müdürlüğü',
+        });
+        setKisiTuru(null);
+        setSeciliMadde(null);
+      }
+    }, [sonSeriNoGetir, user, prefillData])
   );
 
   // Türkiye'deki 81 il
    
+
+  const handleTCChange = async (v) => {
+    handleInput('tcNo', v);
+
+    // Eşleşme bozulursa verileri temizle
+    if (lastMatchedTC && v !== lastMatchedTC) {
+      setForm(prev => ({
+        ...prev,
+        adiSoyadi: '', evAdresi: '', isAdresi: '', babaAdi: '', 
+        dogumYeri: '', dogumTarihi: '', tel: '', il: '', ilce: '', 
+        mahalle: '', vergiDairesi: '', vergiNo: '', faaliyet: '',
+        tcNo: v
+      }));
+      setLastMatchedTC(null);
+    }
+
+    if (v && v.length === 11) {
+      setYukleniyor(true);
+      const pastData = await fetchPastDataByTC(v);
+      setYukleniyor(false);
+
+      if (pastData) {
+        setForm(prev => ({
+          ...prev,
+          adiSoyadi: pastData.adiSoyadi || pastData.sucluAdi || pastData.tebellugEden || prev.adiSoyadi,
+          evAdresi: pastData.evAdresi || pastData.sucluEvAdresi || pastData.sucluEvAdres || pastData.sucluAdres || prev.evAdresi,
+          isAdresi: pastData.isAdresi || pastData.sucluIsAdres || pastData.is_adresi || prev.isAdresi,
+          babaAdi: pastData.babaAdi || pastData.sucluBabaAdi || pastData.baba_adi || prev.babaAdi,
+          dogumYeri: pastData.dogumYeri || pastData.sucluDogumYeri || pastData.dogum_yeri || prev.dogumYeri,
+          dogumTarihi: pastData.dogumTarihi || pastData.sucluDogumTarihi || pastData.dogum_tarihi || prev.dogumTarihi,
+          tel: pastData.telefon || pastData.sucluTelefon || prev.tel,
+          il: pastData.il || pastData.sucluIl || prev.il,
+          ilce: pastData.ilce || pastData.sucluIlce || prev.ilce,
+          mahalle: pastData.mahalle || pastData.sucluMahalle || prev.mahalle,
+          vergiDairesi: pastData.vergiDairesi || pastData.sucluVergiDairesi || pastData.vergi_dairesi || prev.vergiDairesi,
+          vergiNo: pastData.vergiNo || pastData.sucluVergiNo || pastData.vergi_no || prev.vergiNo,
+          faaliyet: pastData.faaliyetKonusu || pastData.sucluFaaliyet || pastData.faaliyet_konusu || prev.faaliyet,
+        }));
+        setLastMatchedTC(v);
+        Alert.alert('Eşleşme Bulundu', 'Kişi bilgileri veritabanından başarıyla çekildi.');
+      } else {
+        Alert.alert('Bilgi', 'Eşleşme bulunamadı.');
+      }
+    }
+  };
 
   const handleInput = (key, value) => {
     setForm({ ...form, [key]: value });
@@ -674,15 +794,31 @@ const BelediyeUcretTarifesiScreen = ({ navigation, user }) => {
         yazan_kullanici: user?.username || 'Personel'
       };
 
-      const { data: insertData, error: insertError } = await supabase
-        .from('tutanaklar')
-        .insert([yeniKayit])
-        .select();
+      let insertData, insertError;
+      
+      if (recordToEdit && recordToEdit.id) {
+        // Düzenleme modundaysak UPDATE yap
+        const result = await supabase
+          .from('tutanaklar')
+          .update(yeniKayit)
+          .eq('id', recordToEdit.id)
+          .select();
+        insertData = result.data;
+        insertError = result.error;
+      } else {
+        // Yeni kayıt ise INSERT yap
+        const result = await supabase
+          .from('tutanaklar')
+          .insert([yeniKayit])
+          .select();
+        insertData = result.data;
+        insertError = result.error;
+      }
 
       if (insertError) throw insertError;
       const tamKayit = insertData[0];
 
-      Alert.alert("Başarılı", `Tutanak bulut veritabanına kaydedildi. Seri No: ${seriNo}`);
+      Alert.alert("Başarılı", `Tutanak bulut veritabanına ${recordToEdit ? 'güncellendi' : 'kaydedildi'}. Seri No: ${seriNo}`);
       
       // 4. Yazdırma önizlemesine yönlendir
       navigation.navigate('BelediyeUcretTarifesiYazdir', {
@@ -744,7 +880,13 @@ const BelediyeUcretTarifesiScreen = ({ navigation, user }) => {
               </TouchableOpacity>
             </View>
 
-            <View style={styles.subHeader}><Text style={styles.boldText}>Belediye Ücret Tarifesi Bildirim Tebliği</Text></View>
+            <View style={[styles.subHeader, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, position: 'relative' }]}>
+              <Text style={styles.boldText}>Belediye Ücret Tarifesi Bildirim Tebliği</Text>
+              <TouchableOpacity onPress={() => setOcrVisible(true)} style={{ position: 'absolute', right: 10, flexDirection: 'row', alignItems: 'center' }}>
+                <MaterialCommunityIcons name="camera" size={24} color="red" />
+                <Text style={{ color: 'red', fontWeight: 'bold', marginLeft: 5 }}>Kimlik Tarama OCR</Text>
+              </TouchableOpacity>
+            </View>
 
             {/* KİMLİK VE ADRES BİLGİLERİ */}
             <View style={styles.row}>
@@ -769,63 +911,30 @@ const BelediyeUcretTarifesiScreen = ({ navigation, user }) => {
             <View style={styles.row}>
               <View style={[styles.cell, { flex: 1.2, backgroundColor: '#f9f9f9' }]}><Text style={styles.boldText}>Nüfusa Kayıtlı Olduğu</Text></View>
               <View style={[styles.cell, { flex: 1 }]}> 
-                {Platform.OS === 'ios' ? (
-                  <ChoiceDropdown
-                    label="İl"
-                    value={form.il}
-                    placeholder="İl Seçiniz..."
-                    options={iller}
-                    onChange={(itemValue) => handleInput('il', itemValue)}
-                  />
-                ) : (
-                  <>
-                    <Text style={styles.microLabel}>İl</Text>
-                    <Picker
-                      selectedValue={form.il}
-                      style={{ height: 40, width: '100%' }}
-                      onValueChange={(itemValue) => handleInput('il', itemValue)}
-                    >
-                      <Picker.Item label="İl Seçiniz..." value="" />
-                      {iller.map((il, index) => (
-                        <Picker.Item key={index} label={il} value={il} />
-                      ))}
-                    </Picker>
-                  </>
-                )}
+                <ChoiceDropdown
+                  label="İl"
+                  value={form.il}
+                  placeholder="İl Seçiniz..."
+                  options={iller}
+                  onChange={(itemValue) => handleInput('il', itemValue)}
+                />
               </View>
               <View style={[styles.cell, { flex: 1 }]}> 
-                {Platform.OS === 'ios' ? (
-                  <ChoiceDropdown
-                    label="İlçe"
-                    value={form.ilce}
-                    placeholder="Önce İl Seçiniz..."
-                    options={form.il ? (ilceler[form.il] || []) : []}
-                    onChange={(itemValue) => handleInput('ilce', itemValue)}
-                    disabled={!form.il}
-                  />
-                ) : (
-                  <>
-                    <Text style={styles.microLabel}>İlçe</Text>
-                    <Picker
-                      selectedValue={form.ilce}
-                      style={{ height: 40, width: '100%' }}
-                      onValueChange={(itemValue) => handleInput('ilce', itemValue)}
-                      enabled={form.il !== ''}
-                    >
-                      <Picker.Item label="Önce İl Seçiniz..." value="" />
-                      {form.il && ilceler[form.il] && ilceler[form.il].map((ilce, index) => (
-                        <Picker.Item key={index} label={ilce} value={ilce} />
-                      ))}
-                    </Picker>
-                  </>
-                )}
+                <ChoiceDropdown
+                  label="İlçe"
+                  value={form.ilce}
+                  placeholder="Önce İl Seçiniz..."
+                  options={form.il ? (ilceler[form.il] || []) : []}
+                  onChange={(itemValue) => handleInput('ilce', itemValue)}
+                  disabled={!form.il}
+                />
               </View>
               <View style={[styles.cell, { flex: 1 }]}><Text style={styles.microLabel}>Mahalle</Text><TextInput style={styles.input} value={form.mahalle} onChangeText={(v) => handleInput('mahalle', v)} /></View>
             </View>
 
             {/* EKLENEN YENİ ALAN (GÖRSELDEKİ ORTA KISIM) */}
             <View style={styles.row}>
-              <View style={[styles.cell, { flex: 1 }]}><Text style={styles.label}>T.C. Kimlik Numarası</Text><TextInput style={styles.input} value={form.tcNo} onChangeText={(v) => handleInput('tcNo', v)} keyboardType="numeric" maxLength={11} /></View>
+              <View style={[styles.cell, { flex: 1 }]}><Text style={styles.label}>T.C. Kimlik Numarası</Text><TextInput style={styles.input} value={form.tcNo} onChangeText={handleTCChange} keyboardType="numeric" maxLength={11} /></View>
               <View style={[styles.cell, { flex: 1 }]}>
                 <Text style={styles.label}>Vergi Dairesi / Numarası</Text>
                 <View style={{ flexDirection: 'row' }}>
@@ -900,33 +1009,37 @@ const BelediyeUcretTarifesiScreen = ({ navigation, user }) => {
             </View>
             {[1, 2].map((i) => (
               <View key={i} style={styles.row}>
-                <View style={[styles.cell, {flex:1.5}]}><TextInput style={[styles.input, i === 1 && styles.disabledInput]} value={form[`zabita${i}_ad`]} onChangeText={(v) => handleInput(`zabita${i}_ad`, v)} editable={i !== 1} /></View>
-                <View style={[styles.cell, {flex:1.2}]}>
-                  {Platform.OS === 'ios' ? (
-                    <ChoiceDropdown
-                      label="Rütbesi"
-                      value={form[`zabita${i}_rutbe`]}
-                      placeholder="Rütbe Seçiniz..."
-                      options={['Zabıta Müdürü', 'Zabıta Amiri', 'Zabıta Komiseri', 'Zabıta Memuru', 'Memur', 'Kamu Personeli']}
-                      onChange={(itemValue) => handleInput(`zabita${i}_rutbe`, itemValue)}
-                      disabled={i === 1}
-                    />
+                <View style={[styles.cell, {flex:1.5}]}>
+                  {i === 1 ? (
+                    <TextInput style={[styles.input, styles.disabledInput]} value={form[`zabita${i}_ad`]} editable={false} />
                   ) : (
-                    <Picker
-                      selectedValue={form[`zabita${i}_rutbe`]}
-                      style={[{ height: 40, width: '100%' }, i === 1 && styles.disabledInput]}
-                      onValueChange={(itemValue) => handleInput(`zabita${i}_rutbe`, itemValue)}
-                      enabled={i !== 1}
-                    >
-                      <Picker.Item label="Rütbe Seçiniz..." value="" />
-                      <Picker.Item label="Zabıta Müdürü" value="Zabıta Müdürü" />
-                      <Picker.Item label="Zabıta Amiri" value="Zabıta Amiri" />
-                      <Picker.Item label="Zabıta Komiseri" value="Zabıta Komiseri" />
-                      <Picker.Item label="Zabıta Memuru" value="Zabıta Memuru" />
-                      <Picker.Item label="Memur" value="Memur" />
-                      <Picker.Item label="Kamu Personeli" value="Kamu Personeli" />
-                    </Picker>
+                    <ChoiceDropdown
+                      label=""
+                      value={form[`zabita${i}_ad`]}
+                      placeholder="Personel Seç..."
+                      options={kullanicilar.map(k => k.first_name + ' ' + k.last_name)}
+                      onChange={(v) => {
+                        const sec = kullanicilar.find(k => k.first_name + ' ' + k.last_name === v);
+                        if (sec) { 
+                           handleInput(`zabita${i}_ad`, v); 
+                           handleInput(`zabita${i}_rutbe`, sec.rank || ''); 
+                           handleInput(`zabita${i}_sicil`, sec.sicil || ''); 
+                        } else { 
+                           handleInput(`zabita${i}_ad`, v); 
+                        }
+                      }}
+                    />
                   )}
+                </View>
+                <View style={[styles.cell, {flex:1.2}]}>
+                  <ChoiceDropdown
+                    label="Rütbesi"
+                    value={form[`zabita${i}_rutbe`]}
+                    placeholder="Rütbe Seçiniz..."
+                    options={['Zabıta Müdürü', 'Zabıta Amiri', 'Zabıta Komiseri', 'Zabıta Memuru', 'Memur', 'Kamu Personeli']}
+                    onChange={(itemValue) => handleInput(`zabita${i}_rutbe`, itemValue)}
+                    disabled={i === 1}
+                  />
                 </View>
                 <View style={[styles.cell, {flex:1}]}><TextInput style={[styles.input, i === 1 && styles.disabledInput]} value={form[`zabita${i}_sicil`]} onChangeText={(v) => handleInput(`zabita${i}_sicil`, v)} editable={i !== 1} /></View>
                 <View style={[styles.cell, {flex:1.2}]}><TextInput style={[styles.input, i === 1 && styles.disabledInput]} value={form[`zabita${i}_birim`] || 'Zabıta Müdürlüğü'} onChangeText={(v) => handleInput(`zabita${i}_birim`, v)} editable={i !== 1} /></View>
@@ -961,7 +1074,16 @@ const BelediyeUcretTarifesiScreen = ({ navigation, user }) => {
             )}
 
           </View>
-      </ScrollView>
+        </ScrollView>
+      <LiveOcrScanner 
+        visible={ocrVisible} 
+        onClose={() => setOcrVisible(false)} 
+        onScanSuccess={(data) => {
+          if (data && data.tcKimlikNo) {
+            handleTCChange(data.tcKimlikNo);
+          }
+        }} 
+      />
     </SafeAreaView>
   );
 };
@@ -1021,17 +1143,7 @@ const styles = StyleSheet.create({
   legalNoticeText: { fontSize: 10, textAlign: 'justify' },
   buttonContainer: { padding: 20, alignItems: 'center' },
   saveButton: { backgroundColor: '#2e7d32', flexDirection: 'row', paddingHorizontal: 30, paddingVertical: 15, borderRadius: 8, alignItems: 'center' },
-  buttonText: { color: 'white', fontWeight: 'bold', marginLeft: 10, fontSize: 16 },
-  dropdownGroup: { width: '100%', position: 'relative' },
-  dropdownButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fcfcfc', borderWidth: 0.5, borderColor: '#ccc', paddingHorizontal: 4, height: 35 },
-  dropdownButtonText: { fontSize: 10, color: '#000', flex: 1 },
-  dropdownPlaceholder: { color: '#999' },
-  dropdownList: { position: 'absolute', top: '100%', left: 0, right: 0, backgroundColor: '#fff', borderWidth: 0.5, borderColor: '#ccc', zIndex: 1000, maxHeight: 150, elevation: 5 },
-  dropdownScroll: { flexGrow: 1 },
-  dropdownItem: { padding: 8, borderBottomWidth: 0.5, borderBottomColor: '#eee' },
-  dropdownItemText: { fontSize: 12, color: '#000' },
-  dropdownItemSelectedText: { color: '#103d7d', fontWeight: 'bold' },
-  dropdownButtonDisabled: { backgroundColor: '#f0f0f0' },
+  buttonText: { color: 'white', fontWeight: 'bold', marginLeft: 10, fontSize: 16 }
 });
 
 export default BelediyeUcretTarifesiScreen;

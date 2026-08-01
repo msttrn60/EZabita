@@ -1,4 +1,4 @@
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { decode } from 'base64-arraybuffer';
 import { supabase } from '../config/supabase';
 
@@ -14,7 +14,7 @@ export const uploadFileToSupabase = async (bucket, fileName, fileUri, mimeType) 
   try {
     // 1. Dosyayı Base64 string olarak oku
     const base64Str = await FileSystem.readAsStringAsync(fileUri, {
-      encoding: FileSystem.EncodingType.Base64,
+      encoding: 'base64',
     });
 
     // 2. Base64'ü ArrayBuffer'a çevir (React Native fetch hatasını bypass etmek için)

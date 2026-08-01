@@ -1,38 +1,113 @@
-import React, { useState, useCallback } from 'react';
-import { SafeAreaView, StyleSheet, Text, View, TextInput, TouchableOpacity, Alert, ScrollView, Platform } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import * as Print from 'expo-print';
-import * as Sharing from 'expo-sharing';
-import * as FileSystem from 'expo-file-system';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import {  
+  StyleSheet, 
+  Text, 
+  View, 
+  TextInput, 
+  ScrollView, 
+  TouchableOpacity, 
+  Alert,
+  Platform,
+  Image,
+  KeyboardAvoidingView,
+  SafeAreaView,
+  ActivityIndicator
+} from 'react-native';
 import { supabase } from '../config/supabase';
 import { uploadFileToSupabase } from '../utils/storageHelper';
+import { OfflineSyncService } from '../services/OfflineSyncService';
+import { getUsersWithCache } from '../utils/userCache';
+import NetInfo from '@react-native-community/netinfo';
+import { mudanyaLogoBase64 } from '../utils/logos';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import ChoiceDropdown from '../components/ChoiceDropdown';
+import { useFocusEffect } from '@react-navigation/native';
+import { captureRef } from 'react-native-view-shot';
 
-export default function MuhurFekkiTutanagiScreen({ navigation, user, route }) {
-  const [formData, setFormData] = useState({
-    tutanakNo: '',
-    tarih: '',
-    saat: '',
-    yer: '',
-    muhurFekkiYapan: '',
-    muhurFekkiYapanUnvan: '',
-    muhurFekkiYapanTCKN: '',
-    muhurFekkiYapanAdres: '',
-    muhurFekkiYapanTelefon: '',
-    muhurSahibi: '',
-    muhurSahibiUnvan: '',
-    muhurSahibiTCKN: '',
-    muhurSahibiAdres: '',
-    muhurSahibiTelefon: '',
-    muhurTuru: '',
-    muhurAdedi: '',
-    muhurFekkiNedeni: '',
-    kanunMaddesi: '',
-    aciklama: ''
-  });
-  const { recordToEdit } = route.params || {}; // Düzenlenecek kayıt
+const escapeHtml = (unsafe) => {
+  if (unsafe == null) return '';
+  return String(unsafe)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+};
 
-  const [seriNo, setSeriNo] = useState('');
+export default function MuhurFekkiTutanagiScreen({ navigation, route }) {
+  const { user } = route.params || {};
+  const recordToEdit = route.params?.recordToEdit || null;
+  const formRef = useRef();
+  
+  const [siraNo, setSiraNo] = useState('Oto.');
+  const [kullanicilar, setKullanicilar] = useState([]);
+  const [yukleniyor, setYukleniyor] = useState(false);
+
+  // Form States
+  const [muhurluIsletmeler, setMuhurluIsletmeler] = useState([]);
+  const [seciliIsletmeRefId, setSeciliIsletmeRefId] = useState(null);
+  
+  const [isyeriUnvani, setIsyeriUnvani] = useState('');
+  const [isyeriAdresi, setIsyeriAdresi] = useState('');
+  const [sahibiAdiSoyadi, setSahibiAdiSoyadi] = useState('');
+  
+  const [sahibiTcKimlik, setSahibiTcKimlik] = useState('');
+  const [vergiDairesi, setVergiDairesi] = useState('');
+  const [vergiNo, setVergiNo] = useState('');
+  
+  const [kapatmaNedeni, setKapatmaNedeni] = useState('İşyeri açma ve çalışma ruhsatı olmadan faaliyet');
+  const [kapatmaMakam, setKapatmaMakam] = useState('Mudanya Belediye Başkanlığı Zabıta Müdürlüğü');
+  
+  const [ilkMuhurTarihi, setIlkMuhurTarihi] = useState(new Date().toLocaleDateString('tr-TR'));
+  const [ilkMuhurSaati, setIlkMuhurSaati] = useState('');
+  const [ilkMuhurAdedi, setIlkMuhurAdedi] = useState('');
+  const [kapatmaSuresi, setKapatmaSuresi] = useState('Süresiz');
+  
+  const [kontrolTarihi, setKontrolTarihi] = useState(new Date().toLocaleDateString('tr-TR'));
+  const [kontrolSaati, setKontrolSaati] = useState(new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }));
+  const [sokenKisi, setSokenKisi] = useState('');
+  
+  const [islemTarihi, setIslemTarihi] = useState(new Date().toLocaleDateString('tr-TR'));
+  const [ikinciMuhurAdedi, setIkinciMuhurAdedi] = useState('');
+  const [muhurNumaralari, setMuhurNumaralari] = useState({});
+  
+  const [isyeriSahibiUnvan, setIsyeriSahibiUnvan] = useState('Sigortalı Çalışan');
+  
+  const [zabita1Ad, setZabita1Ad] = useState('');
+  const [zabita1Sicil, setZabita1Sicil] = useState('');
+  const [zabita1Rutbe, setZabita1Rutbe] = useState('');
+  
+  const [zabita2Ad, setZabita2Ad] = useState('');
+  const [zabita2Sicil, setZabita2Sicil] = useState('');
+  const [zabita2Rutbe, setZabita2Rutbe] = useState('');
+
+  const fetchMuhurluIsletmeler = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('tutanaklar')
+        .select('*')
+        .eq('turu', 'Mühürleme Tutanağı');
+
+      if (!error && data) {
+        setMuhurluIsletmeler(data);
+      }
+    } catch (err) {
+      console.warn("Mühürlü işletmeler alınamadı:", err);
+    }
+  };
+
+  const fetchKullanicilar = async () => {
+    try {
+      const data = await getUsersWithCache();
+      if (data && data.length > 0) {
+        setKullanicilar(data);
+      }
+    } catch (err) {
+      console.warn("Kullanıcılar çekilemedi:", err);
+    }
+  };
 
   const sonSeriNoGetir = useCallback(async () => {
     try {
@@ -56,7 +131,7 @@ export default function MuhurFekkiTutanagiScreen({ navigation, user, route }) {
       }
 
       const formattedNo = `${prefix}${nextSequence.toString().padStart(6, '0')}`;
-      setSeriNo(formattedNo);
+      setSiraNo(formattedNo);
     } catch (error) {
       console.error("Seri no yükleme hatası:", error);
     }
@@ -64,715 +139,522 @@ export default function MuhurFekkiTutanagiScreen({ navigation, user, route }) {
 
   useFocusEffect(
     useCallback(() => {
-      if (recordToEdit) {
-        // Mevcut kaydı düzenleme
-        setSeriNo(recordToEdit.seri_no);
-        setFormData({
-          tutanakNo: recordToEdit.detaylar?.tutanakNo || '',
-          tarih: recordToEdit.detaylar?.tarih || '',
-          saat: recordToEdit.detaylar?.saat || '',
-          yer: recordToEdit.detaylar?.yer || '',
-          muhurFekkiYapan: recordToEdit.detaylar?.muhurFekkiYapan || recordToEdit.adi_soyadi || '',
-          muhurFekkiYapanUnvan: recordToEdit.detaylar?.muhurFekkiYapanUnvan || '',
-          muhurFekkiYapanTCKN: recordToEdit.detaylar?.muhurFekkiYapanTCKN || '',
-          muhurFekkiYapanAdres: recordToEdit.detaylar?.muhurFekkiYapanAdres || '',
-          muhurFekkiYapanTelefon: recordToEdit.detaylar?.muhurFekkiYapanTelefon || '',
-          muhurSahibi: recordToEdit.detaylar?.muhurSahibi || '',
-          muhurSahibiUnvan: recordToEdit.detaylar?.muhurSahibiUnvan || '',
-          muhurSahibiTCKN: recordToEdit.detaylar?.muhurSahibiTCKN || '',
-          muhurSahibiAdres: recordToEdit.detaylar?.muhurSahibiAdres || '',
-          muhurSahibiTelefon: recordToEdit.detaylar?.muhurSahibiTelefon || '',
-          muhurTuru: recordToEdit.detaylar?.muhurTuru || '',
-          muhurAdedi: recordToEdit.detaylar?.muhurAdedi || '',
-          muhurFekkiNedeni: recordToEdit.detaylar?.muhurFekkiNedeni || '',
-          kanunMaddesi: recordToEdit.detaylar?.kanunMaddesi || '',
-          aciklama: recordToEdit.detaylar?.aciklama || ''
-        });
-      } else {
-        // Yeni kayıt oluşturma
+      fetchMuhurluIsletmeler();
+      fetchKullanicilar();
+      if (!recordToEdit) {
         sonSeriNoGetir();
-        setFormData({
-          tutanakNo: '', tarih: '', saat: '', yer: '', muhurFekkiYapan: '', muhurFekkiYapanUnvan: '', muhurFekkiYapanTCKN: '', muhurFekkiYapanAdres: '', muhurFekkiYapanTelefon: '',
-          muhurSahibi: '', muhurSahibiUnvan: '', muhurSahibiTCKN: '', muhurSahibiAdres: '', muhurSahibiTelefon: '',
-          muhurTuru: '', muhurAdedi: '', muhurFekkiNedeni: '', kanunMaddesi: '', aciklama: ''
-        });
       }
-    }, [sonSeriNoGetir, recordToEdit])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [recordToEdit])
   );
-  const handleInputChange = (field, value) => {
-    console.log(`Field changed: ${field}, Value: ${value}`);
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
+
+  useEffect(() => {
+    if (recordToEdit) {
+      setSiraNo(recordToEdit.seri_no || '');
+      
+      if (recordToEdit.detaylar) {
+        setIsyeriUnvani(recordToEdit.detaylar.isyeriUnvani || '');
+        setIsyeriAdresi(recordToEdit.detaylar.isyeriAdresi || '');
+        setSahibiAdiSoyadi(recordToEdit.detaylar.sahibiAdiSoyadi || '');
+        setSahibiTcKimlik(recordToEdit.detaylar.sahibiTcKimlik || '');
+        setVergiDairesi(recordToEdit.detaylar.vergiDairesi || '');
+        setVergiNo(recordToEdit.detaylar.vergiNo || '');
+        setKapatmaNedeni(recordToEdit.detaylar.kapatmaNedeni || 'İşyeri açma ve çalışma ruhsatı olmadan faaliyet');
+        setKapatmaMakam(recordToEdit.detaylar.kapatmaMakam || 'Mudanya Belediye Başkanlığı Zabıta Müdürlüğü');
+        
+        setIlkMuhurTarihi(recordToEdit.detaylar.ilkMuhurTarihi || '');
+        setIlkMuhurSaati(recordToEdit.detaylar.ilkMuhurSaati || '');
+        setIlkMuhurAdedi(recordToEdit.detaylar.ilkMuhurAdedi || '');
+        setKapatmaSuresi(recordToEdit.detaylar.kapatmaSuresi || 'Süresiz');
+        
+        setKontrolTarihi(recordToEdit.detaylar.kontrolTarihi || new Date().toLocaleDateString('tr-TR'));
+        setKontrolSaati(recordToEdit.detaylar.kontrolSaati || new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }));
+        setSokenKisi(recordToEdit.detaylar.sokenKisi || '');
+        
+        setIslemTarihi(recordToEdit.detaylar.islemTarihi || new Date().toLocaleDateString('tr-TR'));
+        setIkinciMuhurAdedi(recordToEdit.detaylar.ikinciMuhurAdedi || '');
+        setMuhurNumaralari(recordToEdit.detaylar.muhurNumaralari || {});
+        
+        setIsyeriSahibiUnvan(recordToEdit.detaylar.isyeriSahibiUnvan || 'Sigortalı Çalışan');
+        
+        const z1 = recordToEdit.detaylar.zabita1_ad || recordToEdit.detaylar.zabita1Ad || '';
+        setZabita1Ad(z1);
+        const currentUserFullName = user ? `${user?.firstName || user?.first_name || ''} ${user?.lastName || user?.last_name || ''}`.trim() : '';
+        if (z1 === currentUserFullName && !recordToEdit.detaylar.zabita1Rutbe) {
+          setZabita1Sicil(user?.sicil || '');
+          setZabita1Rutbe(user?.rank || '');
+        } else {
+          setZabita1Sicil(recordToEdit.detaylar.zabita1_sicil || recordToEdit.detaylar.zabita1Sicil || '');
+          setZabita1Rutbe(recordToEdit.detaylar.zabita1Rutbe || '');
+        }
+        
+        setZabita2Ad(recordToEdit.detaylar.zabita2_ad || recordToEdit.detaylar.zabita2Ad || '');
+        setZabita2Sicil(recordToEdit.detaylar.zabita2_sicil || recordToEdit.detaylar.zabita2Sicil || '');
+        setZabita2Rutbe(recordToEdit.detaylar.zabita2Rutbe || '');
+      }
+    } else {
+        const currentUserFullName = user ? `${user?.firstName || user?.first_name || ''} ${user?.lastName || user?.last_name || ''}`.trim() : '';
+        setZabita1Ad(currentUserFullName);
+        setZabita1Sicil(user?.sicil || '');
+        setZabita1Rutbe(user?.rank || '');
+    }
+    
+  }, [user, recordToEdit]);
+
+  const getHtmlContent = (finalSeriNo) => {
+    const logoDataUri = `data:image/png;base64,${mudanyaLogoBase64}`;
+    return `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <style>
+          body { font-family: 'Helvetica', 'Arial', sans-serif; font-size: 13px; color: #103d7d; padding: 25px; line-height: 1.5; font-style: italic; }
+          .header { display: flex; align-items: flex-start; justify-content: space-between; border-bottom: 2px solid #103d7d; padding-bottom: 10px; margin-bottom: 20px; }
+          .header-center { text-align: center; flex: 2; margin-top: 15px; }
+          .title-main { font-size: 18px; font-weight: bold; letter-spacing: 1px; color: #103d7d; }
+          .title-sub { font-size: 15px; margin-top: 4px; color: #103d7d; }
+          .header-right { flex: 1; text-align: right; font-size: 14px; font-weight: bold; color: #dc2626; margin-top: 35px; }
+          .info-section { margin-bottom: 20px; }
+          .row { display: flex; margin-bottom: 8px; font-size: 13px; }
+          .label { width: 230px; font-style: normal; color: #103d7d; }
+          .colon { width: 15px; text-align: center; font-style: normal; }
+          .value { flex: 1; border-bottom: 1px dotted #103d7d; padding-bottom: 2px; }
+          .paragraph { text-align: justify; text-indent: 40px; margin-bottom: 12px; font-size: 13px; font-style: normal; line-height: 1.8; color: #103d7d; }
+          .dynamic-val { border-bottom: 1px dotted #103d7d; font-style: italic; padding: 0 5px; }
+          .signature-table { width: 100%; margin-top: 30px; border-collapse: collapse; }
+          .sig-cell { width: 25%; text-align: center; vertical-align: top; padding: 10px; }
+          .sig-title { font-weight: bold; font-size: 11px; margin-bottom: 10px; text-decoration: underline; font-style: normal; }
+          .sig-text { font-size: 11px; margin-bottom: 5px; min-height: 15px; font-style: normal; }
+          .muhur-list { text-align: left; font-style: normal; }
+          .muhur-item { font-size: 11px; margin-bottom: 4px; }
+          .muhur-val { border-bottom: 1px dotted #103d7d; display: inline-block; min-width: 60px; text-align: center; font-style: italic; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="header-left" style="text-align: center; width: 100px;">
+            <img src="${logoDataUri}" style="width: 100px; height: auto;" /><br>
+            <span style="font-size: 11px; font-weight: bold; color: #103d7d; line-height: 1.2; display: inline-block; margin-top: 5px; font-style: normal;">MUDANYA<br>BELEDİYESİ</span>
+          </div>
+          <div class="header-center"><div class="title-main">ZABITA MÜDÜRLÜĞÜ</div><div class="title-sub">MÜHÜR FEKKİ TUTANAĞI</div></div>
+          <div class="header-right">№ ${finalSeriNo}</div>
+        </div>
+        <div class="info-section">
+          <div class="row"><div class="label">İŞYERİ ÜNVANI</div><div class="colon">:</div><div class="value">${escapeHtml(isyeriUnvani)}</div></div>
+          <div class="row"><div class="label">İŞYERİ ADRESİ</div><div class="colon">:</div><div class="value">${escapeHtml(isyeriAdresi)}</div></div>
+          <div class="row"><div class="label">ADI SOYADI</div><div class="colon">:</div><div class="value">${escapeHtml(sahibiAdiSoyadi)}</div></div>
+          <div class="row"><div class="label">T.C. KİMLİK NO. / VERGİ DAİRESİ - NO</div><div class="colon">:</div><div class="value">${escapeHtml(sahibiTcKimlik)} / ${escapeHtml(vergiDairesi)} - ${escapeHtml(vergiNo)}</div></div>
+          <div class="row"><div class="label">KAPATMA / MÜHÜRLEME NEDENİ</div><div class="colon">:</div><div class="value">${escapeHtml(kapatmaNedeni)}</div></div>
+          <div class="row"><div class="label">KAPATMA KARARI VEREN MAKAM</div><div class="colon">:</div><div class="value">${escapeHtml(kapatmaMakam)}</div></div>
+          <div class="row"><div class="label">KAPATMA / MÜHÜRLEME TARİHİ</div><div class="colon">:</div><div class="value">${escapeHtml(ilkMuhurTarihi)} ${escapeHtml(ilkMuhurSaati)}</div></div>
+        </div>
+        <div class="paragraph">
+          Yukarıda gerekli bilgileri verilen işyeri hakkında verilen kapatma/mühürleme kararı <span class="dynamic-val">${escapeHtml(ilkMuhurTarihi)}</span> günü saat <span class="dynamic-val">${escapeHtml(ilkMuhurSaati)}</span>'da tüm giriş çıkış kapılarından toplam <span class="dynamic-val">${escapeHtml(ilkMuhurAdedi)}</span> adet mühür kullanılmak suretiyle işyeri <span class="dynamic-val">${escapeHtml(kapatmaSuresi)}</span> kapatılmıştır.
+        </div>
+        <div class="paragraph">
+          Ancak <span class="dynamic-val">${escapeHtml(kontrolTarihi)}</span> günü saat <span class="dynamic-val">${escapeHtml(kontrolSaati)}</span>'da aynı işyerinde yapılan kontrolde söz konusu mühürlerin söküldüğü tespit edilmiş olup, yapılan araştırmada mühürlerin <span class="dynamic-val">${escapeHtml(sokenKisi)}</span> adlı şahıs tarafından söküldüğü tespit edilmiştir.
+        </div>
+        <div class="paragraph">
+          İşyerinde tekrar gerekli emniyet tedbirleri aldırılarak işyeri ikinci kez mühürlenmek suretiyle kapatılmıştır.
+        </div>
+        <div class="paragraph">
+          İş bu Mühür Fekki Tutanağı işyeri işleteni hakkında yürütülecek yasal işlemlere esas olmak üzere tarafımızdan mahallinde düzenlenerek imza altına alınmıştır. <span class="dynamic-val">${escapeHtml(islemTarihi)}</span>
+        </div>
+        <table class="signature-table">
+          <tr>
+            <td class="sig-cell" style="text-align: left; padding-left: 0;">
+              <div class="muhur-list">
+                <div class="sig-title" style="text-align: left;">MÜHÜR NO.:</div>
+                ${Array.from({ length: parseInt(ilkMuhurAdedi) || 0 }).map((_, i) => `
+                  <div class="muhur-item">${i + 1}-: <span class="muhur-val">${escapeHtml(muhurNumaralari[i] || '')}</span></div>
+                `).join('')}
+              </div>
+            </td>
+            <td class="sig-cell">
+              <div class="sig-title">İŞYERİ SAHİBİ</div>
+              <div class="sig-text">${escapeHtml(sahibiAdiSoyadi)}</div>
+              <div class="sig-text">${escapeHtml(isyeriSahibiUnvan)}</div>
+              <div class="sig-text">TC/VN: ${escapeHtml(sahibiTcKimlik || vergiNo)}</div>
+            </td>
+            <td class="sig-cell">
+              <div class="sig-title">ZABITA MEMURU</div>
+              <div class="sig-text">${escapeHtml(zabita1Ad)}</div>
+              <div class="sig-text">${escapeHtml(zabita1Rutbe)}</div>
+              <div class="sig-text">${escapeHtml(zabita1Sicil)}</div>
+            </td>
+            <td class="sig-cell">
+              <div class="sig-title">ZABITA MEMURU</div>
+              <div class="sig-text">${escapeHtml(zabita2Ad)}</div>
+              <div class="sig-text">${escapeHtml(zabita2Rutbe)}</div>
+              <div class="sig-text">${escapeHtml(zabita2Sicil)}</div>
+            </td>
+          </tr>
+        </table>
+      </body>
+      </html>
+    `;
   };
 
   const handlePrint = async () => {
+    const htmlContent = getHtmlContent(siraNo);
     try {
-      console.log('Printing muhur fekki tutanak with data:', formData, 'Seri No:', seriNo);
+      if (Platform.OS !== 'web') {
+        const printResult = await Print.printToFileAsync({ html: htmlContent });
+        await Sharing.shareAsync(printResult.uri);
+      } else {
+        await Print.printAsync({ html: htmlContent });
+      }
+    } catch (error) {
+      Alert.alert("Hata", "Yazdırma işlemi başarısız: " + error.message);
+    }
+  };
 
-      // Eski PDF ve önizleme resmini silme (sadece düzenleme modunda)
-      if (recordToEdit && recordToEdit.pdf_uri) {
-        const oldPdfPath = recordToEdit.pdf_uri.split('tutanaklar/')[1];
-        if (oldPdfPath) {
-          const { error: deletePdfError } = await supabase.storage.from('tutanaklar').remove([oldPdfPath]);
-          if (deletePdfError) console.warn("Eski PDF silinirken hata oluştu:", deletePdfError.message);
+  const handleKaydet = async () => {
+    if (!isyeriUnvani || !isyeriAdresi || !sahibiAdiSoyadi || !ilkMuhurAdedi || !sokenKisi || !zabita2Ad) {
+      Alert.alert("Hata", "Lütfen tüm zorunlu alanları doldurun.");
+      return;
+    }
+
+    setYukleniyor(true);
+    const netInfo = await NetInfo.fetch();
+    const isOnline = netInfo.isConnected;
+    let finalSeriNo = siraNo;
+    const currentYearForNo = new Date().getFullYear();
+    const prefixForNo = `${currentYearForNo}/`;
+
+    if (recordToEdit) {
+      finalSeriNo = recordToEdit.seri_no;
+    } else {
+      try {
+        if (!isOnline) throw new Error("offline");
+        const { data: seriData, error: seriError } = await supabase
+          .from('tutanaklar')
+          .select('seri_no')
+          .eq('turu', 'Mühür Fekki Tutanağı')
+          .ilike('seri_no', `${prefixForNo}%`);
+
+        if (seriError) throw seriError;
+
+        let nextSequence = 1;
+        if (seriData && seriData.length > 0) {
+          const sequences = seriData
+            .map(doc => doc.seri_no)
+            .map(no => parseInt(no.split('/')[1]) || 0);
+          nextSequence = Math.max(...sequences) + 1;
         }
+        finalSeriNo = `${prefixForNo}${nextSequence.toString().padStart(6, '0')}`;
+      } catch (err) {
+        console.warn('Seri No alınamadı, çevrimdışı numara üretiliyor:', err);
+        const randomPart = Math.floor(100000 + Math.random() * 900000);
+        finalSeriNo = `OFF-${currentYearForNo}/${randomPart}`;
       }
-      if (recordToEdit && recordToEdit.onizleme_resmi) {
-        const oldThumbnailPath = recordToEdit.onizleme_resmi.split('tutanaklar/')[1];
-        if (oldThumbnailPath) {
-          const { error: deleteThumbnailError } = await supabase.storage.from('tutanaklar').remove([oldThumbnailPath]);
-          if (deleteThumbnailError) console.warn("Eski önizleme resmi silinirken hata oluştu:", deleteThumbnailError.message);
-        }
+    }
+    
+    setSiraNo(finalSeriNo);
+
+    const htmlContent = getHtmlContent(finalSeriNo);
+    
+    let imageLocalUri = null;
+    if (Platform.OS !== 'web') {
+      try { imageLocalUri = await captureRef(formRef, { format: "jpg", quality: 0.8 }); } catch (shotErr) { console.warn(shotErr); }
+    }
+
+    let uri = null;
+    if (Platform.OS !== 'web') {
+      const printResult = await Print.printToFileAsync({ html: htmlContent });
+      uri = printResult.uri;
+    }
+
+    const offlineKayit = {
+      seri_no: finalSeriNo,
+      turu: 'Mühür Fekki Tutanağı',
+      adi_soyadi: isyeriUnvani,
+      tarih: islemTarihi,
+      yazan_kullanici: user?.username,
+      detaylar: {
+        ...(recordToEdit ? recordToEdit.detaylar : {}),
+        isyeriUnvani, isyeriAdresi, sahibiAdiSoyadi, sahibiTcKimlik, vergiDairesi, vergiNo, 
+        kapatmaNedeni, kapatmaMakam, ilkMuhurTarihi, ilkMuhurSaati, ilkMuhurAdedi, kapatmaSuresi,
+        kontrolTarihi, kontrolSaati, sokenKisi, islemTarihi, muhurNumaralari,
+        isyeriSahibiUnvan, zabita1Ad, zabita1Sicil, zabita1Rutbe, zabita2Ad, zabita2Sicil, zabita2Rutbe,
+        status: recordToEdit?.detaylar?.status || 'Devam Ediyor',
+        orijinal_tutanak_id: seciliIsletmeRefId
       }
+    };
+
+    try {
+      if (!isOnline) throw new Error("offline");
+      let pdfUrl = null;
+      if (uri) pdfUrl = await uploadFileToSupabase('tutanaklar', `MuhurFekki_${siraNo.replace(/\//g, '_')}_${Date.now()}.pdf`, uri, 'application/pdf');
       
-      const htmlContent = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="UTF-8">
-          <style>
-            body { 
-              font-family: 'Times New Roman', serif; 
-              margin: 20px; 
-              line-height: 1.4;
-              font-size: 12px;
-            }
-            .header { 
-              text-align: center; 
-              margin-bottom: 30px; 
-              border-bottom: 2px solid #000;
-              padding-bottom: 15px;
-            }
-            .title { 
-              font-size: 20px; 
-              font-weight: bold; 
-              color: #000; 
-              margin-bottom: 5px;
-              text-transform: uppercase;
-            }
-            .subtitle {
-              font-size: 14px;
-              color: #000;
-              font-weight: bold;
-            }
-            .tutanak-no {
-              font-size: 14px;
-              margin-top: 10px;
-              font-weight: bold;
-            }
-            .section { 
-              margin-bottom: 25px; 
-              border: 1px solid #000;
-              padding: 15px;
-            }
-            .section-title { 
-              font-weight: bold; 
-              font-size: 14px; 
-              margin-bottom: 10px; 
-              color: #000;
-              text-transform: uppercase;
-              border-bottom: 1px solid #000;
-              padding-bottom: 3px;
-            }
-            .row { 
-              display: flex; 
-              justify-content: space-between; 
-              margin-bottom: 10px; 
-              gap: 15px;
-            }
-            .field { 
-              flex: 1; 
-            }
-            .full-width { 
-              width: 100%; 
-            }
-            .label { 
-              font-weight: bold; 
-              margin-bottom: 3px; 
-              color: #000;
-              font-size: 12px;
-            }
-            .value { 
-              border-bottom: 1px solid #000; 
-              padding: 5px 3px; 
-              min-height: 20px;
-              background-color: #fff;
-              font-family: 'Courier New', monospace;
-              font-size: 12px;
-            }
-            .textarea { 
-              min-height: 40px;
-            }
-            .signature {
-              margin-top: 40px;
-              text-align: center;
-            }
-            .signature-line {
-              border-bottom: 1px solid #000;
-              width: 200px;
-              margin: 0 auto;
-              height: 25px;
-            }
-            .signature-text {
-              margin-top: 3px;
-              font-weight: bold;
-              font-size: 12px;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <div class="title">MUDANYA BELEDİYESİ</div>
-            <div class="subtitle">MÜHÜR FEKKİ TUTANAĞI</div>
-            <div class="tutanak-no">Seri No: ${seriNo || '________________'}</div>
-          </div>
-          
-          <div class="section">
-            <div class="section-title">Tutanak Bilgileri</div>
-            <div class="row">
-              <div class="field">
-                <div class="label">Tarih:</div>
-                <div class="value">${formData.tarih || '________________'}</div>
-              </div>
-              <div class="field">
-                <div class="label">Saat:</div>
-                <div class="value">${formData.saat || '________________'}</div>
-              </div>
-            </div>
-            <div class="field full-width">
-              <div class="label">Yer:</div>
-              <div class="value">${formData.yer || '________________________________________________'}</div>
-            </div>
-          </div>
+      let imageUrl = null;
+      if (imageLocalUri) imageUrl = await uploadFileToSupabase('tutanaklar', `onizleme_${siraNo.replace(/\//g, '_')}_${Date.now()}.jpg`, imageLocalUri, 'image/jpeg');
 
-          <div class="section">
-            <div class="section-title">Mühür Fekki Yapan Bilgileri</div>
-            <div class="row">
-              <div class="field">
-                <div class="label">Adı Soyadı:</div>
-                <div class="value">${formData.muhurFekkiYapan || '________________________________________________'}</div>
-              </div>
-              <div class="field">
-                <div class="label">Unvanı:</div>
-                <div class="value">${formData.muhurFekkiYapanUnvan || '________________'}</div>
-              </div>
-            </div>
-            <div class="row">
-              <div class="field">
-                <div class="label">TCKN:</div>
-                <div class="value">${formData.muhurFekkiYapanTCKN || '________________'}</div>
-              </div>
-              <div class="field">
-                <div class="label">Telefon:</div>
-                <div class="value">${formData.muhurFekkiYapanTelefon || '________________'}</div>
-              </div>
-            </div>
-            <div class="field full-width">
-              <div class="label">Adresi:</div>
-              <div class="value textarea">${formData.muhurFekkiYapanAdres || '________________________________________________'}</div>
-            </div>
-          </div>
-
-          <div class="section">
-            <div class="section-title">Mühür Sahibi Bilgileri</div>
-            <div class="row">
-              <div class="field">
-                <div class="label">Adı Soyadı:</div>
-                <div class="value">${formData.muhurSahibi || '________________________________________________'}</div>
-              </div>
-              <div class="field">
-                <div class="label">Unvanı:</div>
-                <div class="value">${formData.muhurSahibiUnvan || '________________'}</div>
-              </div>
-            </div>
-            <div class="row">
-              <div class="field">
-                <div class="label">TCKN:</div>
-                <div class="value">${formData.muhurSahibiTCKN || '________________'}</div>
-              </div>
-              <div class="field">
-                <div class="label">Telefon:</div>
-                <div class="value">${formData.muhurSahibiTelefon || '________________'}</div>
-              </div>
-            </div>
-            <div class="field full-width">
-              <div class="label">Adresi:</div>
-              <div class="value textarea">${formData.muhurSahibiAdres || '________________________________________________'}</div>
-            </div>
-          </div>
-
-          <div class="section">
-            <div class="section-title">Mühür Fekki Bilgileri</div>
-            <div class="row">
-              <div class="field">
-                <div class="label">Mühür Türü:</div>
-                <div class="value">${formData.muhurTuru || '________________'}</div>
-              </div>
-              <div class="field">
-                <div class="label">Mühür Adedi:</div>
-                <div class="value">${formData.muhurAdedi || '________________'}</div>
-              </div>
-            </div>
-            <div class="field full-width">
-              <div class="label">Mühür Fekki Nedeni:</div>
-              <div class="value textarea">${formData.muhurFekkiNedeni || '________________________________________________'}</div>
-            </div>
-            <div class="field full-width">
-              <div class="label">Kanun Maddesi:</div>
-              <div class="value">${formData.kanunMaddesi || '________________'}</div>
-            </div>
-            <div class="field full-width">
-              <div class="label">Açıklama:</div>
-              <div class="value textarea">${formData.aciklama || '________________________________________________'}</div>
-            </div>
-          </div>
-
-          <div class="signature">
-            <div class="signature-line"></div>
-            <div class="signature-text">MÜHÜR FEKKİ YAPAN İMZASI</div>
-          </div>
-        </body>
-        </html>
-      `;
-
-      // 1. PDF Oluştur
-      const { uri } = await Print.printToFileAsync({ html: htmlContent });
-
-      // 2. Supabase Storage'a Yükle
-      const dosyaAdi = `MuhurFekki_${seriNo.replace(/\//g, '_')}_${Date.now()}.pdf`;
-      const pdfUrl = await uploadFileToSupabase(
-        'tutanaklar',
-        dosyaAdi,
-        uri,
-        'application/pdf'
-      );
-
-      // 3. Supabase'e Kaydet
-      const yeniKayit = {
-        seri_no: seriNo,
-        turu: 'Mühür Fekki Tutanağı',
-        adi_soyadi: formData.muhurFekkiYapan,
-        tarih: new Date().toLocaleDateString('tr-TR'),
-        pdf_uri: pdfUrl,
-        yazan_kullanici: user?.username,
-        detaylar: formData
-      };
+      const yeniKayit = { ...offlineKayit, pdf_uri: pdfUrl, onizleme_resmi: imageUrl };
 
       if (recordToEdit) {
-        // Mevcut kaydı güncelle
-        const { error: updateError } = await supabase
-          .from('tutanaklar')
-          .update(yeniKayit)
-          .eq('id', recordToEdit.id);
-        if (updateError) throw updateError;
-        Alert.alert("Başarılı", `Tutanak güncellendi. Seri No: ${seriNo}`);
+        await supabase.from('tutanaklar').update(yeniKayit).eq('id', recordToEdit.id);
       } else {
-        // Yeni kayıt ekle
-        const { error: insertError } = await supabase.from('tutanaklar').insert([yeniKayit]);
-        if (insertError) throw insertError;
-        Alert.alert("Başarılı", `Tutanak bulut veritabanına kaydedildi. Seri No: ${seriNo}`);
+        await supabase.from('tutanaklar').insert([yeniKayit]);
       }
       
-      // Kayıt veya güncelleme sonrası Yazılan Cezalar ekranına geri dön
-      navigation.navigate('YazilanCezalar');
-
-      Alert.alert("Başarılı", "Tutanak sisteme kaydedildi.");
-      // Paylaşma işlemi sadece mobilde
-      if (Platform.OS !== 'web') {
-        await Sharing.shareAsync(uri);
-      }
-      
-    } catch (error) {
-      Alert.alert("Hata", "İşlem başarısız: " + error.message);
+      navigation.replace('YazilanCezalar');
+      if (uri) await Sharing.shareAsync(uri);
+    } catch (e) {
+      console.log("Kayıt başarısız, kuyruğa alınıyor: ", e);
+      const syncTask = {
+         turu: 'Mühür Fekki Tutanağı',
+         yeniKayit: offlineKayit,
+         filesToUpload: [
+           ...(uri ? [{ localUri: uri, dosyaAdi: `MuhurFekki_${siraNo.replace(/\//g, '_')}_${Date.now()}.pdf`, mimeType: 'application/pdf', dbField: 'pdf_uri', isArray: false }] : []),
+           ...(imageLocalUri ? [{ localUri: imageLocalUri, dosyaAdi: `onizleme_${siraNo.replace(/\//g, '_')}_${Date.now()}.jpg`, mimeType: 'image/jpeg', dbField: 'onizleme_resmi', isArray: false }] : [])
+         ]
+      };
+      await OfflineSyncService.saveToQueue(syncTask);
+      Alert.alert("Çevrimdışı Kaydedildi", "İnternet bağlantısı kurulamadı. Kaydınız cihaza kaydedildi.");
+      navigation.replace('YazilanCezalar');
+    } finally {
+      setYukleniyor(false);
     }
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.headerContainer}>
-        <Text style={styles.title}>Mühür Fekki Tutanağı</Text>
-        <Text style={styles.subtitle}>Mudanya Belediyesi</Text>
-        <View style={styles.seriNoBox}>
-          <Text style={styles.seriNoLabel}>SERİ NO:</Text>
-          <View style={styles.seriNoStacked}>
-            <Text style={styles.seriNoText}>{`${seriNo.split('/')[0] || new Date().getFullYear()}/`}</Text>
-            <Text style={styles.seriNoText}>{`${seriNo.split('/')[1] || '000000'}`}</Text>
+      <KeyboardAvoidingView 
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={{ flex: 1 }}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
+      >
+        <ScrollView contentContainerStyle={[styles.contentContainer, { paddingBottom: 150 }]} keyboardShouldPersistTaps="handled">
+          <View collapsable={false} style={styles.formCard} ref={formRef}>
+          <View style={styles.headerRow}>
+            <View style={{alignItems: 'center', width: 80}}>
+              <Image source={require('../../assets/mudanyabelediyelogo.png')} style={{width: 70, height: 70, resizeMode: 'contain'}} />
+              <Text style={{fontSize: 9, fontWeight: 'bold', color: '#103d7d', textAlign: 'center', marginTop: 2, width: 80}}>MUDANYA{'\n'}BELEDİYESİ</Text>
+            </View>
+            <View style={styles.centerTitleCol}>
+              <Text style={styles.mainTitle}>ZABITA MÜDÜRLÜĞÜ</Text>
+              <Text style={styles.subTitle} adjustsFontSizeToFit numberOfLines={1}>MÜHÜR FEKKİ TUTANAĞI</Text>
+            </View>
+            <View style={styles.seriNoBox}>
+              <Text style={styles.seriLabel}>No :</Text>
+              <Text style={styles.seriNoText}>{siraNo}</Text>
+            </View>
           </View>
-        </View>
-      </View>
-      
-      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-        <View style={styles.formContainer}>
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Tutanak Bilgileri</Text>
+
+          <View style={styles.formSection}>
+            <View style={[styles.inputGroup, {zIndex: 999}]}>
+              <Text style={styles.label}>İŞYERİ ÜNVANI (Mühürlü İşletme Seçin) :</Text>
+              <View style={{borderBottomWidth: 1, borderBottomColor: '#103d7d', width: '100%', marginBottom: 5}}>
+                {muhurluIsletmeler.length > 0 ? (
+                  <ChoiceDropdown
+                    value={isyeriUnvani}
+                    placeholder="Seçiniz..."
+                    options={muhurluIsletmeler.map(m => m.detaylar?.isyeriUnvani || m.adi_soyadi)}
+                    onChange={(itemValue) => {
+                      if (itemValue) {
+                        const secilen = muhurluIsletmeler.find(m => (m.detaylar?.isyeriUnvani || m.adi_soyadi) === itemValue);
+                        if (secilen) {
+                          setIsyeriUnvani(itemValue);
+                          setSeciliIsletmeRefId(secilen.id);
+                          setIsyeriAdresi(secilen.detaylar?.isyeriAdresi || '');
+                          setSahibiAdiSoyadi(secilen.detaylar?.sahibiAdiSoyadi || secilen.adi_soyadi || '');
+                          setSahibiTcKimlik(secilen.detaylar?.sahibiTcKimlik || '');
+                          setVergiDairesi(secilen.detaylar?.vergiDairesi || '');
+                          setVergiNo(secilen.detaylar?.vergiNo || '');
+                          setKapatmaNedeni(secilen.detaylar?.kapatmaNedeni || '');
+                          setKapatmaMakam(secilen.detaylar?.kapatmaMakam || '');
+                          setIlkMuhurTarihi(secilen.detaylar?.islemTarihi || secilen.detaylar?.tarih || '');
+                          setIlkMuhurSaati(secilen.detaylar?.islemSaati || secilen.detaylar?.saat || '');
+                          setIlkMuhurAdedi(secilen.detaylar?.muhurAdedi || '');
+                        }
+                      } else {
+                        setIsyeriUnvani('');
+                        setSeciliIsletmeRefId(null);
+                      }
+                    }}
+                  />
+                ) : (
+                  <Text style={{color: '#103d7d', fontSize: 12, paddingVertical: 6}}>Mühürlü işletme bulunamadı veya yükleniyor...</Text>
+                )}
+              </View>
+            </View>
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>İŞYERİ ADRESİ :</Text>
+              <TextInput style={styles.inputUnderline} value={isyeriAdresi} onChangeText={setIsyeriAdresi} placeholder="Açık Adres" />
+            </View>
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>ADI SOYADI :</Text>
+              <TextInput style={styles.inputUnderline} value={sahibiAdiSoyadi} onChangeText={setSahibiAdiSoyadi} placeholder="İşyeri Sorumlusu Ad Soyad" />
+            </View>
             
-            <View style={styles.row}>
-              <View style={styles.field}>
-                <Text style={styles.label}>Tarih</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.tarih}
-                  onChangeText={(value) => handleInputChange('tarih', value)}
-                  placeholder="GG.AA.YYYY"
-                  autoCorrect={false}
-                />
+            <View style={{flexDirection: 'row', justifyContent: 'space-between'}}>
+              <View style={[styles.inputGroup, {flex: 1.2, marginRight: 10}]}>
+                <Text style={styles.label}>T.C. KİMLİK NO :</Text>
+                <TextInput style={styles.inputUnderline} value={sahibiTcKimlik} onChangeText={(text) => setSahibiTcKimlik(text.replace(/[^0-9]/g, ''))} keyboardType="numeric" maxLength={11} placeholder="11 Haneli" />
+              </View>
+              <View style={[styles.inputGroup, {flex: 1.5, marginRight: 10}]}>
+                <Text style={styles.label}>VERGİ DAİRESİ :</Text>
+                <TextInput style={styles.inputUnderline} value={vergiDairesi} onChangeText={setVergiDairesi} placeholder="Dairesi" />
+              </View>
+              <View style={[styles.inputGroup, {flex: 1}]}>
+                <Text style={styles.label}>VERGİ NO :</Text>
+                <TextInput style={styles.inputUnderline} value={vergiNo} onChangeText={(text) => setVergiNo(text.replace(/[^0-9]/g, ''))} keyboardType="numeric" maxLength={10} placeholder="V. No" />
               </View>
             </View>
 
-            <View style={styles.row}>
-              <View style={styles.field}>
-                <Text style={styles.label}>Saat</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.saat}
-                  onChangeText={(value) => handleInputChange('saat', value)}
-                  placeholder="HH:MM"
-                  autoCorrect={false}
-                />
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>KAPATMA / MÜHÜRLEME NEDENİ :</Text>
+              <TextInput style={styles.inputUnderline} value={kapatmaNedeni} onChangeText={setKapatmaNedeni} />
+            </View>
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>KAPATMA KARARI VEREN MAKAM :</Text>
+              <TextInput style={styles.inputUnderline} value={kapatmaMakam} onChangeText={setKapatmaMakam} />
+            </View>
+
+            <View style={{flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10}}>
+              <View style={[styles.inputGroup, {flex: 1, marginRight: 10}]}>
+                <Text style={styles.label}>KAPATMA/MÜHÜR TARİHİ :</Text>
+                <TextInput style={styles.inputUnderline} value={ilkMuhurTarihi} onChangeText={setIlkMuhurTarihi} placeholder="GG.AA.YYYY" />
               </View>
-              <View style={styles.field}>
-                <Text style={styles.label}>Yer</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.yer}
-                  onChangeText={(value) => handleInputChange('yer', value)}
-                  placeholder="Mühür fekkimin yapıldığı yer"
-                  autoCorrect={false}
-                />
+              <View style={[styles.inputGroup, {flex: 1}]}>
+                <Text style={styles.label}>SAATİ :</Text>
+                <TextInput style={styles.inputUnderline} value={ilkMuhurSaati} onChangeText={setIlkMuhurSaati} placeholder="SS:DD" />
               </View>
             </View>
+
+            <View style={styles.infoTextContainer}>
+              <Text style={[styles.paragraphText, {lineHeight: 30}]}>
+                Yukarıda bilgileri verilen işyeri hakkında verilen mühürleme kararı <Text style={styles.dynamicSpan}>{ilkMuhurTarihi}</Text> günü saat <Text style={styles.dynamicSpan}>{ilkMuhurSaati}</Text>'da tüm giriş çıkış kapılarından toplam{' '}
+                <TextInput style={[styles.inputUnderline, {width: 40, textAlign: 'center', paddingVertical: 0, marginHorizontal: 2}]} value={ilkMuhurAdedi} onChangeText={(text) => setIlkMuhurAdedi(text.replace(/[^0-9]/g, ''))} keyboardType="numeric" placeholder="Sayı" />
+                {' '}adet mühür kullanılmak suretiyle işyeri{' '}
+                <TextInput style={[styles.inputUnderline, {width: 90, textAlign: 'center', paddingVertical: 0, marginHorizontal: 2}]} value={kapatmaSuresi} onChangeText={setKapatmaSuresi} placeholder="Süresiz" />
+                {' '}kapatılmıştır.
+              </Text>
+            </View>
+
+            <View style={styles.infoTextContainer}>
+              <Text style={[styles.paragraphText, {lineHeight: 30}]}>
+                Ancak <Text style={styles.dynamicSpan}>{kontrolTarihi}</Text> günü saat <Text style={styles.dynamicSpan}>{kontrolSaati}</Text>'da aynı işyerinde yapılan kontrolde mühürlerin söküldüğü tespit edilmiş olup, mühürlerin{' '}
+                <TextInput style={[styles.inputUnderline, {width: 150, textAlign: 'center', paddingVertical: 0, marginHorizontal: 2}]} value={sokenKisi} onChangeText={setSokenKisi} placeholder="Söken Kişi Adı Soyadı" />
+                {' '}adlı şahıs tarafından söküldüğü tespit edilmiştir. İşyerinde tekrar gerekli emniyet tedbirleri aldırılarak işyeri ikinci kez mühürlenmek suretiyle kapatılmıştır.
+              </Text>
+            </View>
+
+            <View style={styles.infoTextContainer}>
+              <Text style={styles.paragraphText}>
+                İş bu Mühür Fekki Tutanağı işyeri işleteni hakkında yürütülecek yasal işlemlere esas olmak üzere tarafımızdan mahallinde düzenlenerek imza altına alınmıştır. 
+              </Text>
+              <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: 5}}>
+                <Text style={[styles.label, {marginRight: 10}]}>TUTANAK TARİHİ :</Text>
+                <TextInput style={[styles.inputUnderline, {width: 120}]} value={islemTarihi} onChangeText={setIslemTarihi} placeholder="GG.AA.YYYY" />
+              </View>
+            </View>
+
+            <View style={styles.signatureSection}>
+              <View style={[styles.signatureCol, {flex: 0.8}]}>
+                <Text style={styles.sigTitle}>MÜHÜR NO</Text>
+                {Array.from({ length: parseInt(ilkMuhurAdedi) || 0 }).map((_, i) => (
+                  <View key={i} style={{flexDirection: 'row', alignItems: 'center', marginBottom: 2}}>
+                    <Text style={{fontSize: 10, fontWeight: 'bold'}}>{i + 1}-:</Text>
+                    <TextInput style={[styles.inputUnderlineCenter, {flex: 1, marginLeft: 2, paddingVertical: 0}]} value={muhurNumaralari[i] || ''} onChangeText={(val) => setMuhurNumaralari(prev => ({...prev, [i]: val}))} />
+                  </View>
+                ))}
+              </View>
+              <View style={styles.signatureCol}>
+                <Text style={styles.sigTitle}>İŞYERİ SAHİBİ</Text>
+                <TextInput style={styles.inputUnderlineCenter} value={sahibiAdiSoyadi} onChangeText={setSahibiAdiSoyadi} placeholder="Adı Soyadı" />
+                <TextInput style={styles.inputUnderlineCenter} value={isyeriSahibiUnvan} onChangeText={setIsyeriSahibiUnvan} placeholder="Unvanı" />
+                <TextInput style={styles.inputUnderlineCenter} value={sahibiTcKimlik} onChangeText={(text) => setSahibiTcKimlik(text.replace(/[^0-9]/g, ''))} keyboardType="numeric" maxLength={11} placeholder="TC / V.NO" />
+              </View>
+              <View style={styles.signatureCol}>
+                <Text style={styles.sigTitle}>ZABITA MEMURU (Siz)</Text>
+                <View style={styles.readOnlySigBox}>
+                  <Text style={styles.readOnlySigText}>{zabita1Ad}</Text>
+                  <Text style={styles.readOnlySigText}>{zabita1Rutbe}</Text>
+                  <Text style={styles.readOnlySigText}>{zabita1Sicil}</Text>
+                </View>
+              </View>
+              <View style={styles.signatureCol}>
+                <Text style={styles.sigTitle}>ZABITA MEMURU (Seçiniz)</Text>
+                <View style={{borderBottomWidth: 1, borderBottomColor: '#103d7d', width: '100%', marginBottom: 5, justifyContent: 'center', height: 40}}>
+                  {kullanicilar.length > 0 ? (
+                    <ChoiceDropdown
+                      value={zabita2Ad}
+                      placeholder="Memur Seçin..."
+                      options={kullanicilar.map(u => `${u.firstName || u.first_name || ''} ${u.lastName || u.last_name || ''}`.trim())}
+                      onChange={(itemValue) => {
+                        if (itemValue) {
+                          const secilen = kullanicilar.find(u => `${u.firstName || u.first_name || ''} ${u.lastName || u.last_name || ''}`.trim() === itemValue);
+                          if (secilen) {
+                            setZabita2Ad(itemValue);
+                            setZabita2Sicil(secilen.sicil || '');
+                            setZabita2Rutbe(secilen.rank || '');
+                          }
+                        } else { setZabita2Ad(''); setZabita2Sicil(''); setZabita2Rutbe(''); }
+                      }}
+                    />
+                  ) : (
+                    <Text style={{color: '#103d7d', fontSize: 12, paddingVertical: 6}}>Kullanıcılar yükleniyor...</Text>
+                  )}
+                </View>
+                <TextInput style={styles.inputUnderlineCenter} value={zabita2Rutbe} onChangeText={setZabita2Rutbe} placeholder="Unvanı" editable={false} />
+                <TextInput style={styles.inputUnderlineCenter} value={zabita2Sicil} onChangeText={setZabita2Sicil} placeholder="Sicil No" editable={false} />
+              </View>
+            </View>
+
           </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Mühür Fekki Yapan Bilgileri</Text>
-            
-            <View style={styles.row}>
-              <View style={styles.field}>
-                <Text style={styles.label}>Adı Soyadı</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.muhurFekkiYapan}
-                  onChangeText={(value) => handleInputChange('muhurFekkiYapan', value)}
-                  placeholder="Mühür fekki yapan adı soyadı"
-                  autoCorrect={false}
-                />
-              </View>
-              <View style={styles.field}>
-                <Text style={styles.label}>Unvanı</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.muhurFekkiYapanUnvan}
-                  onChangeText={(value) => handleInputChange('muhurFekkiYapanUnvan', value)}
-                  placeholder="Unvanı"
-                  autoCorrect={false}
-                />
-              </View>
-            </View>
-
-            <View style={styles.row}>
-              <View style={styles.field}>
-                <Text style={styles.label}>TCKN</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.muhurFekkiYapanTCKN}
-                  onChangeText={(value) => handleInputChange('muhurFekkiYapanTCKN', value)}
-                  placeholder="11 haneli TCKN"
-                  keyboardType="numeric"
-                  maxLength={11}
-                  autoCorrect={false}
-                />
-              </View>
-              <View style={styles.field}>
-                <Text style={styles.label}>Telefon</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.muhurFekkiYapanTelefon}
-                  onChangeText={(value) => handleInputChange('muhurFekkiYapanTelefon', value)}
-                  placeholder="Telefon numarası"
-                  keyboardType="phone-pad"
-                  autoCorrect={false}
-                />
-              </View>
-            </View>
-
-            <View style={styles.fieldFull}>
-              <Text style={styles.label}>Adresi</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                value={formData.muhurFekkiYapanAdres}
-                onChangeText={(value) => handleInputChange('muhurFekkiYapanAdres', value)}
-                placeholder="Mühür fekki yapan adresi"
-                multiline
-                numberOfLines={3}
-                autoCorrect={false}
-                />
-            </View>
           </View>
+        </ScrollView>
 
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Mühür Sahibi Bilgileri</Text>
-            
-            <View style={styles.row}>
-              <View style={styles.field}>
-                <Text style={styles.label}>Adı Soyadı</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.muhurSahibi}
-                  onChangeText={(value) => handleInputChange('muhurSahibi', value)}
-                  placeholder="Mühür sahibi adı soyadı"
-                  autoCorrect={false}
-                />
-              </View>
-              <View style={styles.field}>
-                <Text style={styles.label}>Unvanı</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.muhurSahibiUnvan}
-                  onChangeText={(value) => handleInputChange('muhurSahibiUnvan', value)}
-                  placeholder="Unvanı"
-                  autoCorrect={false}
-                />
-              </View>
-            </View>
-
-            <View style={styles.row}>
-              <View style={styles.field}>
-                <Text style={styles.label}>TCKN</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.muhurSahibiTCKN}
-                  onChangeText={(value) => handleInputChange('muhurSahibiTCKN', value)}
-                  placeholder="11 haneli TCKN"
-                  keyboardType="numeric"
-                  maxLength={11}
-                  autoCorrect={false}
-                />
-              </View>
-              <View style={styles.field}>
-                <Text style={styles.label}>Telefon</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.muhurSahibiTelefon}
-                  onChangeText={(value) => handleInputChange('muhurSahibiTelefon', value)}
-                  placeholder="Telefon numarası"
-                  keyboardType="phone-pad"
-                  autoCorrect={false}
-                />
-              </View>
-            </View>
-
-            <View style={styles.fieldFull}>
-              <Text style={styles.label}>Adresi</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                value={formData.muhurSahibiAdres}
-                onChangeText={(value) => handleInputChange('muhurSahibiAdres', value)}
-                placeholder="Mühür sahibi adresi"
-                multiline
-                numberOfLines={3}
-                autoCorrect={false}
-                />
-            </View>
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Mühür Fekki Bilgileri</Text>
-            
-            <View style={styles.row}>
-              <View style={styles.field}>
-                <Text style={styles.label}>Mühür Türü</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.muhurTuru}
-                  onChangeText={(value) => handleInputChange('muhurTuru', value)}
-                  placeholder="Mühür türü"
-                  autoCorrect={false}
-                />
-              </View>
-              <View style={styles.field}>
-                <Text style={styles.label}>Mühür Adedi</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.muhurAdedi}
-                  onChangeText={(value) => handleInputChange('muhurAdedi', value)}
-                  placeholder="Mühür adedi"
-                  keyboardType="numeric"
-                  autoCorrect={false}
-                />
-              </View>
-            </View>
-
-            <View style={styles.fieldFull}>
-              <Text style={styles.label}>Mühür Fekki Nedeni</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                value={formData.muhurFekkiNedeni}
-                onChangeText={(value) => handleInputChange('muhurFekkiNedeni', value)}
-                placeholder="Mühür fekki nedeni"
-                multiline
-                numberOfLines={3}
-                autoCorrect={false}
-                />
-            </View>
-
-            <View style={styles.fieldFull}>
-              <Text style={styles.label}>Kanun Maddesi</Text>
-              <TextInput
-                style={styles.input}
-                value={formData.kanunMaddesi}
-                onChangeText={(value) => handleInputChange('kanunMaddesi', value)}
-                placeholder="İlgili kanun maddesi"
-                autoCorrect={false}
-                />
-            </View>
-
-            <View style={styles.fieldFull}>
-              <Text style={styles.label}>Açıklama</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                value={formData.aciklama}
-                onChangeText={(value) => handleInputChange('aciklama', value)}
-                placeholder="Ek açıklamalar"
-                multiline
-                numberOfLines={3}
-                autoCorrect={false}
-                />
-            </View>
-          </View>
-
-          <TouchableOpacity style={styles.printButton} onPress={handlePrint}>
-            <MaterialCommunityIcons name="printer" size={24} color="white" />
-            <Text style={styles.printButtonText}>Yazdır</Text>
+        <View style={styles.bottomBar}>
+          <TouchableOpacity style={[styles.saveButton, yukleniyor && {opacity: 0.7}]} onPress={handleKaydet} disabled={yukleniyor}>
+            {yukleniyor ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveButtonText}>{recordToEdit ? 'GÜNCELLE VE YAZDIR' : 'KAYDET VE YAZDIR'}</Text>}
           </TouchableOpacity>
         </View>
-      </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#eef2f8',
-  },
-  scrollView: {
-    flex: 1,
-  },
-  headerContainer: {
-    backgroundColor: '#6f42c1',
-    padding: 25,
-    paddingTop: 40,
-    alignItems: 'center',
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#ffffff',
-    marginBottom: 5,
-    textAlign: 'center',
-  },
-  seriNoBox: { 
-    alignItems: 'center', 
-    justifyContent: 'center',
-    backgroundColor: '#e1f5fe',
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#b3e5fc',
-    marginTop: 15,
-  },
-  seriNoStacked: { alignItems: 'center', minWidth: 100 },
-  seriNoText: { fontSize: 15, fontWeight: '700', color: '#103d7d', textAlign: 'center', lineHeight: 16 },
-  seriNoLabel: { fontSize: 12, fontWeight: 'bold', color: '#dc2626', marginBottom: 4 },
-  subtitle: {
-    fontSize: 16,
-    color: '#ffffff',
-    fontStyle: 'italic',
-    textAlign: 'center',
-  },
-  formContainer: {
+  container: { flex: 1, backgroundColor: '#f8fafc' },
+  contentContainer: { padding: 15 },
+  formCard: {
     backgroundColor: '#fff',
-    borderRadius: 18,
-    padding: 20,
-    margin: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 5,
-  },
-  section: {
-    marginBottom: 25,
-    backgroundColor: '#f9f9f9',
     borderRadius: 12,
     padding: 20,
-    borderWidth: 2,
-    borderColor: '#6f42c1',
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#6f42c1',
-    marginBottom: 15,
-    paddingBottom: 8,
-    borderBottomWidth: 2,
-    borderBottomColor: '#6f42c1',
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 15,
-    gap: 15,
-  },
-  field: {
-    flex: 1,
-  },
-  fieldFull: {
-    width: '100%',
-    marginBottom: 15,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 8,
-  },
-  input: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 14,
-    backgroundColor: '#fff',
-    color: '#333',
-  },
-  textArea: {
-    height: 80,
-    textAlignVertical: 'top',
-  },
-  printButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#6f42c1',
-    padding: 18,
-    borderRadius: 12,
-    marginTop: 25,
+    borderColor: '#e2e8f0',
     shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 5,
+    elevation: 3,
   },
-  printButtonText: {
-    color: 'white',
-    fontSize: 16,
-    fontWeight: '600',
-    marginLeft: 10,
-  },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', borderBottomWidth: 2, borderBottomColor: '#103d7d', paddingBottom: 15, marginBottom: 20 },
+  centerTitleCol: { flex: 2, alignItems: 'center', marginTop: 10 },
+  mainTitle: { fontSize: 18, fontWeight: 'bold', color: '#103d7d', letterSpacing: 1 },
+  subTitle: { fontSize: 14, color: '#103d7d', marginTop: 4 },
+  seriNoBox: { alignItems: 'flex-end', justifyContent: 'center', marginTop: 25 },
+  seriLabel: { fontSize: 12, color: '#dc2626', fontWeight: 'bold' },
+  seriNoText: { fontSize: 16, color: '#dc2626', fontWeight: 'bold' },
+  formSection: { gap: 12 },
+  inputGroup: { marginBottom: 10, width: '100%' },
+  label: { fontSize: 11, fontWeight: '700', color: '#103d7d', marginBottom: 4 },
+  inputUnderline: { borderBottomWidth: 1, borderBottomColor: '#103d7d', color: '#103d7d', fontSize: 13, paddingVertical: 4, fontStyle: 'italic' },
+  inputUnderlineCenter: { borderBottomWidth: 1, borderBottomColor: '#103d7d', color: '#103d7d', fontSize: 11, paddingVertical: 4, textAlign: 'center', width: '100%', marginBottom: 5, fontStyle: 'italic' },
+  infoTextContainer: { marginTop: 15, padding: 10, backgroundColor: '#f8fafc', borderRadius: 8, borderWidth: 1, borderColor: '#e2e8f0' },
+  paragraphText: { fontSize: 13, color: '#103d7d', lineHeight: 22, textAlign: 'justify' },
+  dynamicSpan: { fontWeight: 'bold', textDecorationLine: 'underline', fontStyle: 'italic' },
+  signatureSection: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 30, flexWrap: 'nowrap' },
+  signatureCol: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
+  sigTitle: { fontSize: 11, fontWeight: 'bold', color: '#103d7d', marginBottom: 10, textAlign: 'center', textDecorationLine: 'underline' },
+  readOnlySigBox: { alignItems: 'center', justifyContent: 'center', height: 70 },
+  readOnlySigText: { fontSize: 11, color: '#103d7d', marginBottom: 4 },
+  bottomBar: { backgroundColor: '#fff', padding: 15, borderTopWidth: 1, borderTopColor: '#e2e8f0', paddingBottom: Platform.OS === 'ios' ? 35 : 60 },
+  saveButton: { backgroundColor: '#dc2626', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 15, borderRadius: 10, gap: 10 },
+  saveButtonText: { color: '#fff', fontSize: 16, fontWeight: 'bold' }
 });

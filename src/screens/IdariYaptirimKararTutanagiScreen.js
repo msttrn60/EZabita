@@ -6,12 +6,22 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Picker } from '@react-native-picker/picker';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system/legacy';
 import { getFontSize } from '../utils/responsive';
+import { captureRef } from 'react-native-view-shot';
 
-// Veritabanı Importları
+import { fetchPastDataByTC } from '../utils/pastDataHelper';
+import LiveOcrScanner from '../components/LiveOcrScanner';
+import * as Location from 'expo-location';
+import * as ImagePicker from 'expo-image-picker';
+import { formatCezaMiktari } from '../utils/numberToWords';
+
 import { supabase } from '../config/supabase';
 import { iller, ilceler } from '../utils/iller-ilceler';
 import { uploadFileToSupabase } from '../utils/storageHelper';
+import { OfflineSyncService } from '../services/OfflineSyncService';
+import { getUsersWithCache } from '../utils/userCache';
+import NetInfo from '@react-native-community/netinfo';
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -72,8 +82,10 @@ const ChoiceDropdown = memo(({ label, value, placeholder, options, onChange, dis
 export default function IdariYaptirimKararTutanagiScreen({ navigation, user, route }) {
   console.log('IdariYaptirimKararTutanagiScreen mounted with navigation:', !!navigation);
   const [seriNo, setSeriNo] = useState('');
+  const [fotograflar, setFotograflar] = useState([]);
   const [yukleniyor, setYukleniyor] = useState(false);
   const [kullanicilar, setKullanicilar] = useState([]);
+  const formRef = useRef(null);
 
   const [formData, setFormData] = useState({
     tarih: '',
@@ -101,15 +113,15 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
     yaptirimKayitNo: '', // Yeni eklendi
     kabahatTarihi: '', // Yeni eklendi
     kabahatSaati: '', // Yeni eklendi
-    kabahatDelilleri: '', // Yeni eklendi
+    kabahatDelilleri: 'Fotoğraflar',
     tebligTarihi: '',
     zabita1_ad: '',
-    tebellugEdenImza: '', // Yeni eklendi
+    tebellugEdenImza: '',
     zabita1_rutbe: '',
     zabita1_sicil: '',
     sucluTelefon: '',
     sucTanimi: '',
-    kanunMaddesi: '',
+    kanunMaddesi: '5326 S.K.K. Madde 38 / 1',
     cezaTuru: '',
     cezaMiktari: '',
     odemeSekli: '',
@@ -135,17 +147,91 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
   });
 
   const [kisiTuru, setKisiTuru] = useState('gercek');
+  const [ocrVisible, setOcrVisible] = useState(false);
+  const [lastMatchedTC, setLastMatchedTC] = useState(null);
+
+  const handleTCChange = async (v) => {
+    setFormData(prev => ({ ...prev, sucluTCKN: v }));
+
+    if (lastMatchedTC && v !== lastMatchedTC) {
+      setFormData(prev => ({
+        ...prev,
+        sucluAdi: '', sucluEvAdres: '', sucluIsAdres: '', sucluBabaAdi: '',
+        sucluDogumYeri: '', sucluDogumTarihi: '', sucluTelefon: '',
+        sucluIl: '', sucluIlce: '', sucluMahalle: '', sucluVergiNo: '', sucluFaaliyet: '',
+        sucluTCKN: v
+      }));
+      setLastMatchedTC(null);
+    }
+
+    if (v && v.length === 11) {
+      setYukleniyor(true);
+      const pastData = await fetchPastDataByTC(v);
+      setYukleniyor(false);
+
+      if (pastData) {
+        setFormData(prev => ({
+          ...prev,
+          sucluAdi: pastData.sucluAdi || pastData.adiSoyadi || pastData.tebellugEden || prev.sucluAdi,
+          sucluEvAdres: pastData.sucluEvAdres || pastData.sucluEvAdresi || pastData.evAdresi || pastData.sucluAdres || prev.sucluEvAdres,
+          sucluIsAdres: pastData.sucluIsAdres || pastData.isAdresi || pastData.is_adresi || prev.sucluIsAdres,
+          sucluBabaAdi: pastData.sucluBabaAdi || pastData.babaAdi || pastData.baba_adi || prev.sucluBabaAdi,
+          sucluDogumYeri: pastData.sucluDogumYeri || pastData.dogumYeri || pastData.dogum_yeri || prev.sucluDogumYeri,
+          sucluDogumTarihi: pastData.sucluDogumTarihi || pastData.dogumTarihi || pastData.dogum_tarihi || prev.sucluDogumTarihi,
+          sucluTelefon: pastData.sucluTelefon || pastData.telefon || prev.sucluTelefon,
+          sucluIl: pastData.sucluIl || pastData.il || prev.sucluIl,
+          sucluIlce: pastData.sucluIlce || pastData.ilce || prev.sucluIlce,
+          sucluMahalle: pastData.sucluMahalle || pastData.mahalle || prev.sucluMahalle,
+          sucluVergiNo: pastData.sucluVergiNo || pastData.vergiNo || pastData.vergi_no || prev.sucluVergiNo,
+          sucluFaaliyet: pastData.sucluFaaliyet || pastData.faaliyetKonusu || pastData.faaliyet_konusu || prev.sucluFaaliyet,
+        }));
+        setLastMatchedTC(v);
+        Alert.alert('Eşleşme Bulundu', 'Kişi bilgileri veritabanından başarıyla çekildi.');
+      } else {
+        Alert.alert('Bilgi', 'Eşleşme bulunamadı.');
+      }
+    }
+  };
+
   const { recordToEdit } = route.params || {}; // Düzenlenecek kayıt  // En son kaydedilen seri no'yu (Karar No) getir
   
   useEffect(() => {
     const fetchUsers = async () => {
       try {
-        const { data } = await supabase.from('users').select('*');
-        if (data) setKullanicilar(data);
+        const data = await getUsersWithCache();
+        if (data && data.length > 0) setKullanicilar(data);
       } catch (err) {}
     };
     fetchUsers();
   }, []);
+
+  useEffect(() => {
+    const fetchLocation = async () => {
+      if (!recordToEdit) {
+        try {
+          let { status } = await Location.requestForegroundPermissionsAsync();
+          if (status !== 'granted') {
+            console.log('Konum izni reddedildi');
+            return;
+          }
+          let location = await Location.getCurrentPositionAsync({});
+          const { latitude, longitude } = location.coords;
+          let address = await Location.reverseGeocodeAsync({ latitude, longitude });
+          if (address && address.length > 0) {
+            const loc = address[0];
+            const addressString = `${loc.street || ''} ${loc.name || ''} ${loc.district || ''} ${loc.city || loc.subregion || ''} ${loc.region || ''}`.replace(/\s+/g, ' ').trim();
+            setFormData(prev => ({
+              ...prev,
+              yer: prev.yer ? prev.yer : addressString,
+            }));
+          }
+        } catch (error) {
+          console.error("Konum alınırken hata:", error);
+        }
+      }
+    };
+    fetchLocation();
+  }, [recordToEdit]);
 
   const sonSeriNoGetir = useCallback(async () => {
     try {
@@ -280,6 +366,14 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
     setFormData(prev => {
       let finalValue = value;
 
+      if (field === 'sucluAdi') {
+         const currentSucluAdi = prev.sucluAdi || '';
+         const currentTebellug = prev.tebellugEdenImza || '';
+         if (currentTebellug === '' || currentTebellug === currentSucluAdi) {
+           return { ...prev, [field]: finalValue, tebellugEdenImza: finalValue };
+         }
+      }
+
       // Telefon numarası alanları için otomatik formatlama
       if (field === 'sucluTelefon') {
         const cleanedValue = value.replace(/\D/g, '');
@@ -337,40 +431,60 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
     });
   };
 
+  const pickMedia = async () => {
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('İzin Reddedildi', 'Medya galerisine erişim izni gereklidir.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsMultipleSelection: true,
+        quality: 0.5,
+      });
+      if (!result.canceled && result.assets) {
+        setFotograflar(prev => [...prev, ...result.assets.map(a => a.uri)]);
+      }
+    } catch (error) {
+      console.warn("Medya seçilirken hata:", error);
+    }
+  };
+
   const handlePrint = async () => {
     try {
       setYukleniyor(true);
 
-      // 1. İnternet Bağlantı Kontrolü
-      try {
-        const { error: netTest } = await supabase.from('users').select('id').limit(1);
-        if (netTest) throw new Error('offline');
-      } catch (e) {
-        Alert.alert("Hata", "İnternet bağlantınızı kontrol edin.");
-        setYukleniyor(false);
-        return;
-      }
-
-      // 2. Dinamik Seri No Tespiti (Çakışma Önleme)
+      let finalSeriNo;
       const currentYearForNo = new Date().getFullYear();
       const prefixForNo = `${currentYearForNo}/`;
-      const { data: seriData, error: seriError } = await supabase
-        .from('tutanaklar')
-        .select('seri_no')
-        .eq('turu', 'İdari Yaptırım Karar Tutanağı')
-        .ilike('seri_no', `${prefixForNo}%`);
 
-      if (seriError) throw seriError;
+      if (recordToEdit) {
+        finalSeriNo = recordToEdit.seri_no;
+      } else {
+        try {
+          const { data: seriData, error: seriError } = await supabase
+            .from('tutanaklar')
+            .select('seri_no')
+            .eq('turu', 'İdari Yaptırım Karar Tutanağı')
+            .ilike('seri_no', `${prefixForNo}%`);
 
-      let nextSequence = 1;
-      if (seriData && seriData.length > 0) {
-        const sequences = seriData
-          .map(doc => doc.seri_no)
-          .map(no => parseInt(no.split('/')[1]) || 0);
-        nextSequence = Math.max(...sequences) + 1;
+          if (seriError) throw seriError;
+
+          let nextSequence = 1;
+          if (seriData && seriData.length > 0) {
+            const sequences = seriData
+              .map(doc => doc.seri_no)
+              .map(no => parseInt(no.split('/')[1]) || 0);
+            nextSequence = Math.max(...sequences) + 1;
+          }
+          finalSeriNo = `${prefixForNo}${nextSequence.toString().padStart(6, '0')}`;
+        } catch (err) {
+          console.warn('Seri No alınamadı, çevrimdışı numara üretiliyor:', err);
+          const randomPart = Math.floor(100000 + Math.random() * 900000);
+          finalSeriNo = `OFF-${currentYearForNo}/${randomPart}`;
+        }
       }
-      const finalSeriNo = `${prefixForNo}${nextSequence.toString().padStart(6, '0')}`;
-      
       console.log('Final Seri No Belirlendi:', finalSeriNo);
 
       const currentYear = new Date().getFullYear();
@@ -423,9 +537,12 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
             .sig-box { width: 45%; text-align: center; }
             .sig-line { border-bottom: 1px solid #000; margin: 30px auto 5px; width: 80%; }
             .grey-bg { background: #f2f2f2; }
-            .inner-table { width: 100%; border-collapse: collapse; }
-            .inner-table td { border: none; border-right: 1px solid #000; padding: 2px 4px; }
-            .inner-table td:last-child { border-right: none; }
+            table.inner-grid { width: 100%; border-collapse: collapse; height: 100%; }
+            table.inner-grid td { border: 1px solid #000; padding: 2px 4px; vertical-align: top; }
+            table.inner-grid tr:first-child > td { border-top: none; }
+            table.inner-grid tr:last-child > td { border-bottom: none; }
+            table.inner-grid tr > td:first-child { border-left: none; }
+            table.inner-grid tr > td:last-child { border-right: none; }
           </style>
         </head>
         <body>
@@ -478,7 +595,7 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
               <tr>
                 <td class="num-cell">b)</td>
                 <td class="label-cell">Adresi</td>
-                <td colspan="4" style="padding: 0; border: none;">
+                <td colspan="4" style="padding: 0;">
                   <div style="border-bottom: 1px solid #000; padding: 2px 4px;"><b>Ev:</b> ${escapeHtml(valueOrDash(formData.sucluEvAdres))}</div>
                   <div style="padding: 2px 4px;"><b>İş:</b> ${escapeHtml(valueOrDash(formData.sucluIsAdres))}</div>
                 </td>
@@ -499,8 +616,8 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
               <tr>
                 <td class="num-cell">f)</td>
                 <td class="label-cell">Nüfusa Kayıt Olduğu</td>
-                <td colspan="4" style="padding: 0; border: none;">
-                  <table class="inner-table">
+                <td colspan="4" style="padding: 0;">
+                  <table class="inner-grid">
                     <tr>
                       <td style="width: 33%;"><b>İl:</b><br>${escapeHtml(valueOrDash(formData.sucluIl))}</td>
                       <td style="width: 33%;"><b>İlçe:</b><br>${escapeHtml(valueOrDash(formData.sucluIlce))}</td>
@@ -558,7 +675,7 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
                 <td class="label-cell">İşlendiği Tarih</td>
                 <td>${escapeHtml(valueOrDash(formData.kabahatTarihi))}</td>
                 <td class="label-cell" style="width: 25%; text-align: center;">Saat</td>
-                <td>${escapeHtml(valueOrDash(formData.kabahatSaati))}</td>
+                <td colspan="2">${escapeHtml(valueOrDash(formData.kabahatSaati))}</td>
               </tr>
               <tr>
                 <td class="num-cell">7.</td>
@@ -569,43 +686,55 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
 
             <table class="form" style="margin-top: 5px;">
               <tr>
-                <td class="num-cell">8.</td>
-                <td class="label-cell" style="width: 25%;">Uygulanan Yaptırımlar</td>
-                <td class="num-cell">8/a</td>
-                <td class="num-cell">8/b</td>
-                <td colspan="2" style="padding: 0; border: none;">
-                  <table class="inner-table">
-                    <tr><td style="border-bottom: 1px solid #000;"><b>Alınan Miktar:</b> ${escapeHtml(valueOrDash(formData.yaptirimMiktari1))}</td></tr>
-                    <tr><td><b>El Konulan Mal:</b> ${escapeHtml(valueOrDash(formData.yaptirimMiktari2))}</td></tr>
+                <td rowspan="2" class="num-cell" style="width: 3%;">8.</td>
+                <td rowspan="2" class="label-cell" style="width: 15%;">Uygulanan Yaptırımlar</td>
+                <td class="num-cell" style="width: 3%; font-weight: bold;">8/a</td>
+                <td style="width: 20%; text-align: center; font-weight: bold; font-size: 9px; border-right: 1px solid #000; border-bottom: 1px solid #000;">İdari Para Cezası</td>
+                <td style="font-size: 9px; padding-left: 5px; border-bottom: 1px solid #000;"><b>Para Cezasının Miktarı:</b> ${(() => {
+                  const val = formData.cezaMiktari || '';
+                  if (!val) return '-';
+                  const match = val.match(/\d+/);
+                  if (match) {
+                    const num = match[0];
+                    const formatted = formatCezaMiktari(num);
+                    const wordsMatch = formatted.match(/\((.*?)\)/);
+                    const words = wordsMatch ? wordsMatch[1] : '';
+                    return `${num} TL ${words ? '(' + words + ' Türk Lirası)' : ''}`;
+                  }
+                  return escapeHtml(val);
+                })()}</td>
+              </tr>
+              <tr>
+                <td class="num-cell" style="width: 3%; font-weight: bold;">8/b</td>
+                <td style="width: 20%; text-align: center; font-weight: bold; font-size: 9px; border-right: 1px solid #000;">İdari Tedbirler</td>
+                <td style="padding: 0;">
+                  <table class="inner-grid">
+                    <tr><td style="font-size: 9px; padding-left: 5px; height: 18px;"><b>Alınan Miktar:</b> ${escapeHtml(valueOrDash(formData.yaptirimMiktari1))}</td></tr>
+                    <tr><td style="font-size: 9px; padding-left: 5px; height: 18px;"><b>El Konulan Mal:</b> ${escapeHtml(valueOrDash(formData.yaptirimMiktari2))}</td></tr>
                   </table>
                 </td>
               </tr>
               <tr>
-                <td colspan="2"></td>
-                <td style="text-align: center; font-weight: bold; font-size: 10px;">${escapeHtml(valueOrDash(formData.cezaMiktari))} TL</td>
-                <td colspan="3" style="text-align: center; font-size: 8px;">Yukarıda belirtilen idari para cezası ve/veya diğer tedbirler uygulanmıştır.</td>
+                <td colspan="5" style="text-align: center; font-size: 8px; padding: 3px;">Yukarıda belirtilen idari para cezası ve/veya diğer tedbirler uygulanmıştır.</td>
               </tr>
             </table>
 
             <table class="form" style="margin-top: 5px;">
               <tr>
                 <td class="num-cell">9.</td>
-                <td style="line-height: 1.2;">
+                <td colspan="2" style="line-height: 1.2;">
                   Kişinin huzurunda / gıyabında alınan idari yaptırım kararı gereği hazırlanan işbu tutanak yukarıda açık kimliği belirtilen şahsa 
                   <b>${escapeHtml(valueOrDash(formData.tebligTarihi))}</b> tarihinde aşağıda isimleri sıralanan belediye zabıta görevlileri tarafından tebliğ edilmiştir.
                 </td>
               </tr>
-            </table>
-
-            <table class="form" style="border-top: 0;">
               <tr>
                 <td class="num-cell">10.</td>
                 <td style="width: 40%; vertical-align: top;">
                   <div style="font-weight: bold; text-align: center; margin-bottom: 5px;">Şahsın İmzası (Tebellüğ Eden)</div>
                   <div style="min-height: 50px;">${escapeHtml(valueOrDash(formData.tebellugEdenImza))}</div>
                 </td>
-                <td style="width: 60%; padding: 0; border: none; vertical-align: top;">
-                  <table style="width: 100%; border-collapse: collapse; height: 100%;">
+                <td style="width: 60%; padding: 0; vertical-align: top;">
+                  <table class="inner-grid">
                     <tr><td colspan="4" class="grey-bg" style="text-align: center; font-weight: bold;">11. İDARİ YAPTIRIM KAYIT BİLGİLERİ</td></tr>
                     <tr><td colspan="2" style="text-align: center; font-weight: bold;">Kısım Bilgileri</td><td colspan="2" class="grey-bg" style="text-align: center; font-weight: bold;">Kurum Kayıt</td></tr>
                     <tr style="height: 20px;">
@@ -615,9 +744,9 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
                       <td class="grey-bg" style="font-size: 8px; width: 25%;">Tarih</td>
                     </tr>
                     <tr style="height: 40px;">
-                      <td colspan="2" style="padding: 0; border: none;">
-                         <table style="width: 100%; border-collapse: collapse; height: 100%;">
-                            <tr style="height: 20px;"><td class="grey-bg" style="width: 50%; font-size: 8px; border-bottom: 1px solid #000;">Kayıt No</td><td style="width: 50%; border-bottom: 1px solid #000;">${escapeHtml(valueOrDash(formData.yaptirimKayitNo))}</td></tr>
+                      <td colspan="2" style="padding: 0;">
+                         <table class="inner-grid">
+                            <tr style="height: 20px;"><td class="grey-bg" style="width: 50%; font-size: 8px;">Kayıt No</td><td style="width: 50%;">${escapeHtml(valueOrDash(formData.yaptirimKayitNo))}</td></tr>
                             <tr style="height: 20px;"><td class="grey-bg" style="width: 50%; font-size: 8px;">Kayıt Tarihi</td><td style="width: 50%;">${escapeHtml(valueOrDash(formData.yaptirimKayitTarihi))}</td></tr>
                          </table>
                       </td>
@@ -659,48 +788,133 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
       `;
 
       // 1. PDF Oluştur
-      const { uri } = await Print.printToFileAsync({ html: htmlContent });
+      const { uri } = await Print.printToFileAsync({ html: htmlContent, base64: false });
 
-      // 2. Supabase Storage'a Yükle
-      const dosyaAdi = `Karar_${finalSeriNo.replace(/\//g, '_')}_${Date.now()}.pdf`;
-      const pdfUrl = await uploadFileToSupabase(
-        'tutanaklar',
-        dosyaAdi,
-        uri,
-        'application/pdf'
-      );
+      let imageLocalUri = null;
+      try {
+        if (formRef.current) {
+          imageLocalUri = await captureRef(formRef, {
+            format: 'jpg',
+            quality: 0.5,
+          });
+        }
+      } catch (e) {
+        console.warn("Önizleme resmi oluşturulamadı:", e);
+      }
 
-      // 3. Veritabanına Kaydet
-      const yeniKayit = {
-        seri_no: seriNo,
+      const offlineKayit = {
+        seri_no: finalSeriNo,
         turu: 'İdari Yaptırım Karar Tutanağı',
         adi_soyadi: formData.sucluAdi,
         tarih: new Date().toLocaleDateString('tr-TR'),
-        pdf_uri: pdfUrl,
         yazan_kullanici: user?.username,
+        onizleme_resmi: imageLocalUri,
         detaylar: formData
       };
 
-      if (recordToEdit) {
-        // Mevcut kaydı güncelle
-        const { error: updateError } = await supabase
-          .from('tutanaklar')
-          .update(yeniKayit)
-          .eq('id', recordToEdit.id);
-        if (updateError) throw updateError;
-        Alert.alert("Başarılı", `Tutanak güncellendi. Seri No: ${seriNo}`);
-      } else {
-        // Yeni kayıt ekle
-        const { error: insertError } = await supabase.from('tutanaklar').insert([yeniKayit]);
-        if (insertError) throw insertError;
-        Alert.alert("Başarılı", `Tutanak bulut veritabanına kaydedildi. Seri No: ${seriNo}`);
+      try {
+        if (finalSeriNo.includes('OFF-')) {
+          throw new Error("Çevrimdışı seri numarası üretildi (İnternet bağlantısı yok veya sunucuya ulaşılamadı).");
+        }
+        // 2. Supabase Storage'a Yükle
+        const dosyaAdi = `Karar_${finalSeriNo.replace(/\//g, '_')}_${Date.now()}.pdf`;
+        const pdfUrl = await uploadFileToSupabase(
+          'tutanaklar',
+          dosyaAdi,
+          uri,
+          'application/pdf'
+        );
+
+        let uploadedFotograflar = [...fotograflar];
+        const photoUploadTasks = fotograflar.map((photoUri, index) => {
+          if (!photoUri.startsWith('file://') && !photoUri.startsWith('data:')) return Promise.resolve(photoUri);
+          const ext = photoUri.split('.').pop() || 'jpg';
+          const fileName = `IdariYaptirim_${finalSeriNo.replace(/\//g, '_')}_${index}_${Date.now()}.${ext}`;
+          return uploadFileToSupabase('tutanaklar', fileName, photoUri, 'image/jpeg');
+        });
+
+        if (photoUploadTasks.length > 0) {
+          uploadedFotograflar = await Promise.all(photoUploadTasks);
+        }
+
+        let uploadedOnizleme = imageLocalUri;
+        if (imageLocalUri) {
+           uploadedOnizleme = await uploadFileToSupabase('tutanaklar', `idari_onizleme_${finalSeriNo.replace(/\//g, '_')}_${Date.now()}.jpg`, imageLocalUri, 'image/jpeg');
+        }
+
+        // 3. Veritabanına Kaydet
+        const yeniKayit = { 
+          ...offlineKayit, 
+          pdf_uri: pdfUrl, 
+          onizleme_resmi: uploadedOnizleme,
+          detaylar: { ...offlineKayit.detaylar, fotograflar: uploadedFotograflar } 
+        };
+
+        if (recordToEdit) {
+          // Mevcut kaydı güncelle
+          const { error: updateError } = await supabase
+            .from('tutanaklar')
+            .update(yeniKayit)
+            .eq('id', recordToEdit.id);
+          if (updateError) throw updateError;
+          Alert.alert("Başarılı", `Tutanak güncellendi. Seri No: ${finalSeriNo}`);
+        } else {
+          // Yeni kayıt ekle
+          const { error: insertError } = await supabase.from('tutanaklar').insert([yeniKayit]);
+          if (insertError) throw insertError;
+          Alert.alert("Başarılı", `Tutanak bulut veritabanına kaydedildi. Seri No: ${finalSeriNo}`);
+        }
+      } catch (e) {
+        console.log("Online kayıt başarısız, kuyruğa alınıyor: ", e);
+        if (recordToEdit) {
+           Alert.alert('Hata', 'Güncelleme işlemi çevrimdışı yapılamaz veya sunucu hatası oluştu. Lütfen internet bağlantınızı kontrol edin.\n\nHata: ' + e.message + '\nStack: ' + (e.stack || ''));
+           setYukleniyor(false);
+           return;
+        }
+
+        const filesToUpload = [
+          {
+            localUri: uri,
+            dosyaAdi: `Karar_${finalSeriNo.replace(/\//g, '_')}_${Date.now()}.pdf`,
+            mimeType: 'application/pdf',
+            dbField: 'pdf_uri',
+            isArray: false
+          }
+        ];
+
+        for (let i = 0; i < fotograflar.length; i++) {
+          if (fotograflar[i] && !fotograflar[i].startsWith('http')) {
+            const ext = fotograflar[i].split('.').pop() || 'jpg';
+            filesToUpload.push({
+              localUri: fotograflar[i],
+              dosyaAdi: `IdariYaptirim_${finalSeriNo.replace(/\//g, '_')}_${i}_${Date.now()}.${ext}`,
+              mimeType: 'image/jpeg',
+              dbField: 'detaylar.fotograflar',
+              isArray: true,
+              arrayIndex: i
+            });
+          }
+        }
+
+        const syncTask = {
+           turu: 'İdari Yaptırım Karar Tutanağı',
+           yeniKayit: { ...offlineKayit, detaylar: { ...offlineKayit.detaylar, fotograflar: fotograflar } },
+           filesToUpload: filesToUpload
+        };
+        await OfflineSyncService.saveToQueue(syncTask);
+        Alert.alert(
+          "Çevrimdışı Kaydedildi", 
+          "İnternet bağlantısı kurulamadı veya sunucuya ulaşılamadı. Kaydınız cihaza başarıyla kaydedildi, internet bağlantısı sağlandığında otomatik yüklenecektir."
+        );
+        setYukleniyor(false);
+        setSeriNo(finalSeriNo);
+        
+        navigation.goBack();
       }
       
       // Kayıt veya güncelleme sonrası Yazılan Cezalar ekranına geri dön
-      navigation.navigate('YazilanCezalar');
+      navigation.reset({ index: 1, routes: [{ name: 'Home' }, { name: 'YazilanCezalar' }] });
 
-      // Eski paylaşım mantığı (isteğe bağlı)
-      Alert.alert("Başarılı", "Tutanak sisteme kaydedildi.");
       // Paylaşma işlemi sadece mobilde
       if (Platform.OS !== 'web') {
         await Sharing.shareAsync(uri);
@@ -726,7 +940,7 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
           keyboardShouldPersistTaps="handled"
           nestedScrollEnabled={true}
         >
-        <View style={styles.formContainer}>
+        <View style={styles.formContainer} ref={formRef} collapsable={false}>
           {/* BAŞLIK */}
           <View style={styles.headerRow}>
             <View style={{ flex: 1 }} />
@@ -744,7 +958,12 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
             </View>
           </View>
 
-          <View style={styles.subHeader}><Text style={[styles.boldText, { color: '#dc2626' }]}>İDARİ YAPTIRIM KARAR TUTANAĞI</Text></View>
+          <View style={[styles.subHeader, { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', position: 'relative' }]}>
+            <Text style={[styles.boldText, { color: '#dc2626' }]}>İDARİ YAPTIRIM KARAR TUTANAĞI</Text>
+            <TouchableOpacity onPress={() => setOcrVisible(true)} style={{ position: 'absolute', right: 10, padding: 6, backgroundColor: '#ffebee', borderRadius: 4, borderWidth: 1, borderColor: 'red' }}>
+              <Text style={{ color: 'red', fontWeight: 'bold', fontSize: 12 }}>Kimlik Tarama OCR</Text>
+            </TouchableOpacity>
+          </View>
 
           {/* KİŞİ TÜRÜ */}
           <View style={styles.row}>
@@ -858,7 +1077,7 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
               <TextInput 
                 style={styles.input} 
                 value={formData.sucluTCKN} 
-                onChangeText={(v) => handleInputChange('sucluTCKN', v)} 
+                onChangeText={handleTCChange} 
                 placeholder="11 haneli TCKN" 
                 keyboardType="numeric" 
                 maxLength={11} 
@@ -911,14 +1130,24 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
             <View style={[styles.cell, { width: 35, alignItems: 'center' }]}><Text style={styles.boldText}>1.</Text></View>
             <View style={[styles.cell, { width: 100, justifyContent: 'center' }]}><Text style={styles.boldText}>Kabahat Fiili</Text></View>
             <View style={[styles.cell, { flex: 1 }]}>
-              <TextInput 
-                style={[styles.input, { height: 100 }]} 
-                multiline 
-                value={formData.sucTanimi} 
-                onChangeText={(v) => handleInputChange('sucTanimi', v)} 
-                placeholder="Kabahat fiilini buraya detaylı olarak yazınız..." 
-                textAlignVertical="top" 
-              />
+              <View style={{ flex: 1, flexDirection: 'row' }}>
+                <TextInput 
+                  style={[styles.input, { height: 100, flex: 1 }]} 
+                  multiline 
+                  value={formData.sucTanimi} 
+                  onChangeText={(v) => handleInputChange('sucTanimi', v)} 
+                  placeholder="Kabahat fiilini buraya detaylı olarak yazınız..." 
+                  textAlignVertical="top" 
+                />
+                <TouchableOpacity onPress={pickMedia} style={{ justifyContent: 'center', alignItems: 'center', width: 40, backgroundColor: '#e0e0e0', borderLeftWidth: 0.5, borderColor: '#ccc' }}>
+                  <MaterialCommunityIcons name="camera-plus" size={24} color="#333" />
+                </TouchableOpacity>
+              </View>
+              {fotograflar.length > 0 && (
+                <Text style={{ fontSize: 10, color: 'green', marginTop: 4 }}>
+                  {fotograflar.length} Fotoğraf eklendi
+                </Text>
+              )}
             </View>
           </View>
 
@@ -999,8 +1228,8 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
                   style={[styles.input, { flex: 1, borderWidth: 0, backgroundColor: 'transparent', height: 30 }]} 
                   value={formData.cezaMiktari} 
                   onChangeText={(v) => handleInputChange('cezaMiktari', v)} 
+                  onBlur={() => handleInputChange('cezaMiktari', formatCezaMiktari(formData.cezaMiktari))}
                   placeholder="Miktar..." 
-                  keyboardType="numeric"
                 />
               </View>
               <View style={{ borderBottomWidth: 0.5, borderColor: '#ccc', flex: 1 }}>
@@ -1200,6 +1429,16 @@ export default function IdariYaptirimKararTutanagiScreen({ navigation, user, rou
         </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <LiveOcrScanner 
+        visible={ocrVisible} 
+        onClose={() => setOcrVisible(false)} 
+        onScanSuccess={(data) => {
+          if (data && data.tcKimlikNo) {
+            handleTCChange(data.tcKimlikNo);
+          }
+        }} 
+      />
     </SafeAreaView>
   );
 }

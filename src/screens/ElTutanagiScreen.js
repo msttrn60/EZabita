@@ -4,7 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { supabase } from '../config/supabase';
 import { uploadFileToSupabase } from '../utils/storageHelper';
 
@@ -26,7 +26,8 @@ export default function ElTutanagiScreen({ navigation, user, route }) {
     elAlanTelefon: '',
     elSebebi: '',
     kanunMaddesi: '',
-    aciklama: ''
+    aciklama: '',
+    ekler: []
   });
   const { recordToEdit } = route.params || {}; // Düzenlenecek kayıt
 
@@ -82,7 +83,8 @@ export default function ElTutanagiScreen({ navigation, user, route }) {
           elAlanTelefon: recordToEdit.detaylar?.elAlanTelefon || '',
           elSebebi: recordToEdit.detaylar?.elSebebi || '',
           kanunMaddesi: recordToEdit.detaylar?.kanunMaddesi || '',
-          aciklama: recordToEdit.detaylar?.aciklama || ''
+          aciklama: recordToEdit.detaylar?.aciklama || '',
+          ekler: recordToEdit.detaylar?.ekler || []
         });
       } else {
         // Yeni kayıt oluşturma
@@ -90,13 +92,29 @@ export default function ElTutanagiScreen({ navigation, user, route }) {
         setFormData({
           tutanakNo: '', tarih: '', saat: '', yer: '', elKoyan: '', elKoyanUnvan: '', elKoyanTCKN: '', elKoyanAdres: '', elKoyanTelefon: '',
           elAlan: '', elAlanUnvan: '', elAlanTCKN: '', elAlanAdres: '', elAlanTelefon: '',
-          elSebebi: '', kanunMaddesi: '', aciklama: ''
+          elSebebi: '', kanunMaddesi: '', aciklama: '', ekler: []
         });
       }
     }, [sonSeriNoGetir, recordToEdit])
   );
   const [metinBelgesi, setMetinBelgesi] = useState('');
   const [metinModalVisible, setMetinModalVisible] = useState(false);
+  const [yeniEk, setYeniEk] = useState('');
+
+  const handleAddEk = () => {
+    if (yeniEk.trim()) {
+      setFormData(prev => ({ ...prev, ekler: [...(prev.ekler || []), yeniEk.trim()] }));
+      setYeniEk('');
+    }
+  };
+
+  const handleRemoveEk = (index) => {
+    setFormData(prev => {
+      const newEkler = [...(prev.ekler || [])];
+      newEkler.splice(index, 1);
+      return { ...prev, ekler: newEkler };
+    });
+  };
 
   const handleInputChange = (field, value) => {
     console.log(`Field changed: ${field}, Value: ${value}`);
@@ -316,11 +334,25 @@ export default function ElTutanagiScreen({ navigation, user, route }) {
               <div class="label">Açıklama:</div>
               <div class="value textarea">${formData.aciklama || '________________________________________________'}</div>
             </div>
+            ${formData.ekler && formData.ekler.length > 0 ? `
+            <div class="field full-width" style="margin-top: 15px;">
+              <div class="label" style="margin-bottom: 5px;">Ek:</div>
+              ${formData.ekler.map((ek, index) => `<div style="font-size: 12px; margin-bottom: 3px; padding-left: 10px; font-weight: bold;">${index + 1}) ${ek}</div>`).join('')}
+            </div>
+            ` : ''}
           </div>
 
-          <div class="signature">
-            <div class="signature-line"></div>
-            <div class="signature-text">EL KOYAN İMZASI</div>
+          <div style="margin-top: 80px; display: flex; justify-content: space-around; text-align: center;">
+            <div>
+              <div style="font-weight: bold; font-size: 12px; margin-bottom: 40px;">EL ALAN</div>
+              <div style="font-size: 12px; margin-top: 2px;">İmza</div>
+              <div style="font-weight: bold; font-size: 12px; margin-top: 5px;">${formData.elAlan || ''}</div>
+            </div>
+            <div>
+              <div style="font-weight: bold; font-size: 12px; margin-bottom: 40px;">EL KOYAN</div>
+              <div style="font-size: 12px; margin-top: 2px;">İmza</div>
+              <div style="font-weight: bold; font-size: 12px; margin-top: 5px;">${formData.elKoyan || ''}</div>
+            </div>
           </div>
         </body>
         </html>
@@ -365,7 +397,7 @@ export default function ElTutanagiScreen({ navigation, user, route }) {
       }
       
       // Kayıt veya güncelleme sonrası Yazılan Cezalar ekranına geri dön
-      navigation.navigate('YazilanCezalar');
+      navigation.reset({ index: 1, routes: [{ name: 'Home' }, { name: 'YazilanCezalar' }] });
 
       Alert.alert("Başarılı", "Tutanak sisteme kaydedildi.");
       // Paylaşma işlemi sadece mobilde
@@ -610,6 +642,32 @@ export default function ElTutanagiScreen({ navigation, user, route }) {
                 autoCorrect={false}
                 />
             </View>
+
+            <View style={[styles.fieldFull, { marginTop: 15 }]}>
+              <Text style={styles.label}>Ekler (Opsiyonel)</Text>
+              
+              {(formData.ekler || []).map((ek, index) => (
+                <View key={index} style={styles.ekRow}>
+                  <Text style={styles.ekText}>{index + 1}) {ek}</Text>
+                  <TouchableOpacity onPress={() => handleRemoveEk(index)} style={styles.ekDeleteBtn}>
+                    <MaterialCommunityIcons name="delete" size={20} color="#ef4444" />
+                  </TouchableOpacity>
+                </View>
+              ))}
+
+              <View style={styles.ekInputRow}>
+                <TextInput
+                  style={[styles.input, { flex: 1, marginRight: 10 }]}
+                  value={yeniEk}
+                  onChangeText={setYeniEk}
+                  placeholder="Örn: Resimler, Videolar"
+                  autoCorrect={false}
+                />
+                <TouchableOpacity style={styles.ekAddBtn} onPress={handleAddEk}>
+                  <Text style={styles.ekAddBtnText}>Ekle</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
           </View>
 
           <TouchableOpacity style={styles.printButton} onPress={handlePrint}>
@@ -771,6 +829,12 @@ const styles = StyleSheet.create({
     height: 80,
     textAlignVertical: 'top',
   },
+  ekRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderWidth: 1, borderColor: '#ddd', padding: 10, borderRadius: 8, marginBottom: 8 },
+  ekText: { fontSize: 14, color: '#333', flex: 1, fontWeight: '500' },
+  ekDeleteBtn: { padding: 4 },
+  ekInputRow: { flexDirection: 'row', alignItems: 'center', marginTop: 5 },
+  ekAddBtn: { backgroundColor: '#fd7e14', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 8, justifyContent: 'center' },
+  ekAddBtnText: { color: '#fff', fontWeight: 'bold' },
   printButton: {
     flexDirection: 'row',
     alignItems: 'center',

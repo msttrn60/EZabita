@@ -1,6 +1,9 @@
+import { useTheme } from '../context/ThemeContext';
 import { SafeAreaView, StyleSheet, Text, View } from 'react-native';
 
 export default function YoneticiGirisScreen() {
+  const { theme, isDarkMode } = useTheme();
+  const styles = getStyles(theme, isDarkMode);
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.card}>
@@ -13,14 +16,14 @@ export default function YoneticiGirisScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme, isDarkMode) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#eef2f8',
     padding: 20,
   },
   card: {
-    backgroundColor: '#fff',
+    backgroundColor: theme.surface,
     borderRadius: 18,
     padding: 20,
     shadowColor: '#000',
@@ -32,7 +35,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#103d7d',
+    color: theme.primary,
     marginBottom: 12,
   },
   description: {

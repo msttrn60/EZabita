@@ -1,8 +1,11 @@
+import { useTheme } from '../context/ThemeContext';
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput, View, Pressable, Alert, KeyboardAvoidingView, Platform, Image, ImageBackground } from 'react-native';
+import { StyleSheet, Text, TextInput, View, Pressable, Alert, KeyboardAvoidingView, Platform, Image, ImageBackground, ActivityIndicator } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 export default function LoginScreen({ navigation, users, onLogin }) {
+  const { theme, isDarkMode } = useTheme();
+  const styles = getStyles(theme, isDarkMode);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
 
@@ -15,15 +18,22 @@ export default function LoginScreen({ navigation, users, onLogin }) {
     [username, users]
   );
 
-  const handleSubmit = () => {
+  const [isLoading, setIsLoading] = useState(false);
+
+  const handleSubmit = async () => {
+    if (isLoading) return; // prevent double clicks
+    
     if (!username.trim() || !password) {
       Alert.alert('Eksik Bilgi', 'Lütfen kullanıcı adı ve şifre girin.');
       return;
     }
 
-    const success = onLogin(username.trim(), password);
-    if (!success) {
-      Alert.alert('Giriş Hatası', 'Kullanıcı adı veya şifre hatalı.');
+    setIsLoading(true);
+    const result = await onLogin(username.trim(), password);
+    setIsLoading(false);
+    
+    if (result === false || (result && result.success === false)) {
+      Alert.alert('Giriş Hatası', result.message || 'Kullanıcı adı veya şifre hatalı.');
       return;
     }
   };
@@ -70,6 +80,12 @@ export default function LoginScreen({ navigation, users, onLogin }) {
             
           </View>
 
+          <View style={styles.forgotPasswordContainer}>
+            <Pressable onPress={() => Alert.alert('Şifre Yenileme', 'Lütfen şifrenizi öğrenmek veya sıfırlamak için Sistem Yöneticisi (Admin) ile iletişime geçiniz.')}>
+              <Text style={styles.forgotPasswordText}>Şifremi Unuttum</Text>
+            </Pressable>
+          </View>
+
           <View style={styles.checkboxRow}>
             <View style={[styles.checkbox, previewUser?.admin && styles.checkboxChecked]}>
               {previewUser?.admin ? (
@@ -79,8 +95,12 @@ export default function LoginScreen({ navigation, users, onLogin }) {
             <Text style={styles.checkboxLabel}>Yönetici</Text>
           </View>
 
-          <Pressable style={styles.button} onPress={handleSubmit}>
-            <Text style={styles.buttonText}>Giriş Yap</Text>
+          <Pressable style={styles.button} onPress={handleSubmit} disabled={isLoading}>
+            {isLoading ? (
+              <ActivityIndicator style={{ height: 19 }} color="#fff" />
+            ) : (
+              <Text style={styles.buttonText}>Giriş Yap</Text>
+            )}
           </Pressable>
 
           <Text style={styles.note}>
@@ -92,7 +112,7 @@ export default function LoginScreen({ navigation, users, onLogin }) {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme, isDarkMode) => StyleSheet.create({
   backgroundImage: {
     flex: 1,
     width: '100%',
@@ -124,7 +144,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#103d7d',
+    color: theme.primary,
     textAlign: 'center',
     marginBottom: 4,
   },
@@ -158,6 +178,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 22,
   },
+  forgotPasswordContainer: {
+    alignItems: 'flex-end',
+    marginBottom: 16,
+    marginTop: -4,
+  },
+  forgotPasswordText: {
+    color: theme.primary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
   checkbox: {
     width: 26,
     height: 26,
@@ -169,7 +199,7 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   checkboxChecked: {
-    backgroundColor: '#103d7d',
+    backgroundColor: theme.primary,
     borderColor: '#103d7d',
   },
   checkboxLabel: {
@@ -177,7 +207,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Roboto-Medium',
   },
   button: {
-    backgroundColor: '#103d7d',
+    backgroundColor: theme.primary,
     borderRadius: 16,
     paddingVertical: 12,
     alignItems: 'center',

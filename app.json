@@ -27,7 +27,12 @@
       },
       "edgeToEdgeEnabled": true,
       "package": "com.mesut60.ezabita",
-      "usesCleartextTraffic": true
+      "usesCleartextTraffic": true,
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyD1i0FXlxoX2Rn-VimVI38xBTYQL6AJPVI"
+        }
+      }
     },
     "web": {
       "favicon": "./uygulamalogo.png",
@@ -46,10 +51,28 @@
         {
           "android": {
             "usesCleartextTraffic": true
+          },
+          "ios": {
+            "deploymentTarget": "16.0"
           }
+        }
+      ],
+      [
+        "expo-mlkit-ocr",
+        {
+          "iosEngine": "auto"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Kimlik ve plaka okumak için kameraya izin verin."
         }
       ]
     ],
+    "notification": {
+      "vapidPublicKey": "BOGUS_PUBLIC_KEY"
+    },
     "runtimeVersion": {
       "policy": "appVersion"
     },

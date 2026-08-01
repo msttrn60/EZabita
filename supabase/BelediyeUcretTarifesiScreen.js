@@ -164,10 +164,7 @@ function buildPrintHtml(kayit) {
         <div class="section-title">Belediye Ücret Tarifesi Bildirim Tebliği</div>
 
         <table class="form">
- 
           <tr>
-            <td class="label-cell">Kişi Türü</td>
-            <td class="value-cell" colspan="5">${kisiTuru === 'gercek' ? 'Gerçek Kişi' : 'Tüzel Kişi'}</td>
             <td class="label-cell" style="width: 20%;">Kişi Türü</td>
             <td class="value-cell" colspan="5" style="padding: 0;">
               <div style="display: flex; height: 100%;">
@@ -183,16 +180,10 @@ function buildPrintHtml(kayit) {
             </td>
           </tr>
           <tr>
-            <td class="label-cell">Adı, Soyadı / Ünvanı</td>
-            <td class="value-cell" colspan="5">${escapeHtml(valueOrDash(detaylar.adiSoyadi || kayit?.adiSoyadi))}</td>
             <td class="label-cell" style="width: 20%;">Adı, Soyadı / Ünvanı</td>
             <td class="value-cell" colspan="5">${escapeHtml(valueOrDash(kayit?.adiSoyadi || detaylar.adiSoyadi))}</td>
           </tr>
           <tr>
-            <td class="label-cell">Adresi</td>
-            <td class="value-cell" colspan="5">
-              <div style="border-bottom: 0.5px solid #eee; padding-bottom: 2px;"><strong>Ev:</strong> ${escapeHtml(valueOrDash(detaylar.evAdresi))}</div>
-              <div style="padding-top: 2px;"><strong>İş:</strong> ${escapeHtml(valueOrDash(detaylar.isAdresi))}</div>
             <td class="label-cell" style="width: 20%; vertical-align: middle;">Adresi</td>
             <td class="value-cell" colspan="5" style="padding: 0;">
               <div style="border-bottom: 1px solid #000; padding: 4px 6px;"><strong>Ev:</strong> ${escapeHtml(valueOrDash(detaylar.evAdresi))}</div>

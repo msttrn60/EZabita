@@ -110,10 +110,13 @@ export const buildPrintHtml = (kayit) => {
       <style>
         @page { size: A4 portrait; margin: 8mm; }
         * { box-sizing: border-box; }
-        body {
-          font-family: Arial, sans-serif;
+        html, body {
+          height: 100%;
           margin: 0;
           padding: 0;
+        }
+        body {
+          font-family: Arial, sans-serif;
           color: #000;
           background: #fff;
           font-size: 10px;
@@ -121,8 +124,31 @@ export const buildPrintHtml = (kayit) => {
         }
         .sheet {
           width: 100%;
+          min-height: 275mm;
           border: 1.5px solid #000;
-          padding: 10px;
+          padding: 8px;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+        }
+        .stretchable-table {
+          flex-grow: 1;
+        }
+        .address-block {
+          flex: 1.5;
+          display: flex;
+          flex-direction: column;
+        }
+        .address-block > div.address-row {
+          flex: 1;
+        }
+        .signature-block {
+          flex: 1;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          border: 1px solid #000;
+          margin-top: 6px;
+          margin-bottom: 6px;
         }
         .header-row {
           display: flex;
@@ -280,7 +306,7 @@ export const buildPrintHtml = (kayit) => {
             </div>
           </div>
         </div>
-        <table class="form">
+        <table class="form" style="margin-bottom: 6px;">
           <colgroup>
             <col style="width: 16.6%;">
             <col style="width: 16.6%;">
@@ -307,110 +333,102 @@ export const buildPrintHtml = (kayit) => {
 
         <div class="section-title">Belediye Ücret Tarifesi Bildirim Tebliği</div>
 
-        <table class="form">
-          <colgroup>
-            <col style="width: 16.6%;">
-            <col style="width: 16.6%;">
-            <col style="width: 16.6%;">
-            <col style="width: 16.6%;">
-            <col style="width: 16.6%;">
-            <col style="width: 17.0%;">
-          </colgroup>
-          <tr>
-            <td colspan="2" class="label-cell">Adı, Soyadı / Ünvanı</td>
-            <td colspan="4" class="value-cell">${escapeHtml(valueOrDash(detaylar.adiSoyadi || kayit?.adiSoyadi))}</td>
-          </tr>
-          <tr>
-            <td colspan="2" class="label-cell" style="vertical-align: middle;">Adresi</td>
-            <td colspan="4" style="padding: 0;">
-              <table style="width:100%; height: 100%; border-collapse: collapse; border: none; table-layout: fixed;">
-                <tr>
-                  <td style="width: 20%; border: none; border-bottom: 1px solid #000; border-right: 1px solid #000; font-weight: bold; background: #fafafa; font-size: 9px; padding: 6px 8px;">Ev</td>
-                  <td style="border: none; border-bottom: 1px solid #000; font-size: 12px; padding: 6px 8px;">${escapeHtml(valueOrDash(detaylar.evAdresi))}</td>
-                </tr>
-                <tr>
-                  <td style="width: 20%; border: none; border-right: 1px solid #000; font-weight: bold; background: #fafafa; font-size: 9px; padding: 6px 8px;">İş</td>
-                  <td style="border: none; font-size: 12px; padding: 6px 8px;">${escapeHtml(valueOrDash(detaylar.isAdresi))}</td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-          <tr>
-            <td colspan="2" style="width: 33.3%; padding: 6px 8px;">
-              <div style="font-weight: bold; font-size: 9px; color: #555; margin-bottom: 3px;">Baba Adı</div>
-              <div style="font-size: 12px;">${escapeHtml(valueOrDash(detaylar.babaAdi))}</div>
-            </td>
-            <td colspan="2" style="width: 33.3%; padding: 6px 8px;">
-              <div style="font-weight: bold; font-size: 9px; color: #555; margin-bottom: 3px;">Doğum Yeri</div>
-              <div style="font-size: 12px;">${escapeHtml(valueOrDash(detaylar.dogumYeri))}</div>
-            </td>
-            <td colspan="2" style="width: 33.4%; padding: 6px 8px;">
-              <div style="font-weight: bold; font-size: 9px; color: #555; margin-bottom: 3px;">Doğum Tarihi</div>
-              <div style="font-size: 12px;">${escapeHtml(valueOrDash(detaylar.dogumTarihi))}</div>
-            </td>
-          </tr>
-          <tr>
-            <td class="label-cell" style="width: 20%; background: #f2f2f2; vertical-align: middle;">Nüfusa Kayıtlı Olduğu</td>
-            <td colspan="5" style="padding: 0;">
-              <table style="width:100%; height: 100%; border-collapse: collapse; border: none; table-layout: fixed;">
-                <tr>
-                  <td style="border:none; border-right: 1px solid #000; width: 30%; padding: 4px;">
-                    <div style="font-size: 8px; font-weight: bold; color: #667781;">İl</div>
-                    ${escapeHtml(valueOrDash(detaylar.il))}
-                  </td>
-                  <td style="border:none; border-right: 1px solid #000; width: 30%; padding: 4px;">
-                    <div style="font-size: 8px; font-weight: bold; color: #667781;">İlçe</div>
-                    ${escapeHtml(valueOrDash(detaylar.ilce))}
-                  </td>
-                  <td style="border:none; width: 40%; padding: 4px;">
-                    <div style="font-size: 8px; font-weight: bold; color: #667781;">Mahalle / Köy</div>
-                    ${escapeHtml(valueOrDash(detaylar.mahalle))}
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-          <tr>
-            <td colspan="3" style="width: 50%; padding: 6px 8px;">
-              <div style="font-weight: bold; font-size: 9px; color: #555; margin-bottom: 3px;">T.C. Kimlik No</div>
-              <div style="font-size: 12px;">${escapeHtml(valueOrDash(detaylar.tcNo || kayit?.tcNo))}</div>
-            </td>
-            <td colspan="3" style="width: 50%; padding: 6px 8px;">
-              <div style="font-weight: bold; font-size: 9px; color: #555; margin-bottom: 3px;">Vergi Dairesi / No</div>
-              <div style="font-size: 12px;">${escapeHtml(valueOrDash(detaylar.vergiDairesi))} / ${escapeHtml(valueOrDash(detaylar.vergiNo))}</div>
-            </td>
-          </tr>
-          <tr>
-            <td colspan="3" style="width: 50%; padding: 6px 8px;">
-              <div style="font-weight: bold; font-size: 9px; color: #555; margin-bottom: 3px;">Faaliyet Konusu</div>
-              <div style="font-size: 12px;">${escapeHtml(valueOrDash(detaylar.faaliyet))}</div>
-            </td>
-            <td colspan="3" style="width: 50%; padding: 6px 8px;">
-              <div style="font-weight: bold; font-size: 9px; color: #555; margin-bottom: 3px;">Telefon</div>
-              <div style="font-size: 12px;">${escapeHtml(valueOrDash(detaylar.tel))}</div>
-            </td>
-          </tr>
-        </table>
+        <div class="address-block" style="border: 1px solid #000; border-bottom: none; font-size: 10px; margin-bottom: 6px;">
+          
+          <!-- Row 2 -->
+          <div class="address-row" style="display: flex; border-bottom: 1px solid #000;">
+            <div style="width: 22%; background: #fafafa; border-right: 1px solid #000; padding: 6px 5px; font-weight: bold; display: flex; align-items: center;">Adı, Soyadı / Ünvanı</div>
+            <div style="width: 78%; padding: 6px 5px; display: flex; align-items: center;">${escapeHtml(valueOrDash(detaylar.adiSoyadi || kayit?.adiSoyadi))}</div>
+          </div>
+
+          <!-- Row 3 -->
+          <div class="address-row" style="display: flex; border-bottom: 1px solid #000;">
+            <div style="width: 22%; background: #fafafa; border-right: 1px solid #000; padding: 6px 5px; font-weight: bold; display: flex; align-items: center;">Adresi</div>
+            <div style="width: 78%; display: flex; flex-direction: column;">
+              <div style="border-bottom: 1px solid #000; padding: 6px 5px; display: flex; flex: 1; align-items: center;"><strong style="width: 30px; text-align: center;">Ev:</strong> <span style="margin-left: 8px;">${escapeHtml(valueOrDash(detaylar.evAdresi))}</span></div>
+              <div style="padding: 6px 5px; display: flex; flex: 1; align-items: center;"><strong style="width: 30px; text-align: center;">İş:</strong> <span style="margin-left: 8px;">${escapeHtml(valueOrDash(detaylar.isAdresi))}</span></div>
+            </div>
+          </div>
+
+          <!-- Row 4 -->
+          <div class="address-row" style="display: flex; border-bottom: 1px solid #000;">
+            <div style="width: 22%; background: #fafafa; border-right: 1px solid #000; padding: 6px 5px; font-weight: bold; display: flex; align-items: center;">Baba Adı</div>
+            <div style="width: 18%; border-right: 1px solid #000; padding: 6px 5px; display: flex; align-items: center;">${escapeHtml(valueOrDash(detaylar.babaAdi))}</div>
+            <div style="width: 17%; background: #fafafa; border-right: 1px solid #000; padding: 6px 5px; font-weight: bold; display: flex; align-items: center;">Doğum Yeri</div>
+            <div style="width: 18%; border-right: 1px solid #000; padding: 6px 5px; display: flex; align-items: center;">${escapeHtml(valueOrDash(detaylar.dogumYeri))}</div>
+            <div style="width: 14%; background: #fafafa; border-right: 1px solid #000; padding: 6px 5px; font-weight: bold; display: flex; align-items: center;">Doğum Tarihi</div>
+            <div style="width: 11%; padding: 6px 5px; display: flex; align-items: center;">${escapeHtml(valueOrDash(detaylar.dogumTarihi))}</div>
+          </div>
+
+          <!-- Row 5 -->
+          <div class="address-row" style="display: flex; border-bottom: 1px solid #000;">
+            <div style="width: 22%; background: #fafafa; border-right: 1px solid #000; padding: 6px 5px; font-weight: bold; display: flex; align-items: center;">Nüfusa Kayıtlı Olduğu</div>
+            <div style="width: 78%; display: flex;">
+              <div style="width: 33.33%; border-right: 1px solid #000; display: flex; flex-direction: column;">
+                <div style="font-size: 9px; font-weight: bold; border-bottom: 1px solid #000; padding: 2px 4px; background: #fafafa;">İl</div>
+                <div style="padding: 4px; flex: 1; display: flex; align-items: center;">${escapeHtml(valueOrDash(detaylar.il))}</div>
+              </div>
+              <div style="width: 33.33%; border-right: 1px solid #000; display: flex; flex-direction: column;">
+                <div style="font-size: 9px; font-weight: bold; border-bottom: 1px solid #000; padding: 2px 4px; background: #fafafa;">İlçe</div>
+                <div style="padding: 4px; flex: 1; display: flex; align-items: center;">${escapeHtml(valueOrDash(detaylar.ilce))}</div>
+              </div>
+              <div style="width: 33.34%; display: flex; flex-direction: column;">
+                <div style="font-size: 9px; font-weight: bold; border-bottom: 1px solid #000; padding: 2px 4px; background: #fafafa;">Mahalle / Köy</div>
+                <div style="padding: 4px; flex: 1; display: flex; align-items: center;">${escapeHtml(valueOrDash(detaylar.mahalle))}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Row 6 -->
+          <div class="address-row" style="display: flex; border-bottom: 1px solid #000;">
+            <div style="width: 22%; background: #fafafa; border-right: 1px solid #000; padding: 6px 5px; font-weight: bold; display: flex; align-items: center;">T.C. Kimlik No</div>
+            <div style="width: 35%; border-right: 1px solid #000; padding: 6px 5px; display: flex; align-items: center;">${escapeHtml(valueOrDash(detaylar.tcNo || kayit?.tcNo))}</div>
+            <div style="width: 18%; background: #fafafa; border-right: 1px solid #000; padding: 6px 5px; font-weight: bold; display: flex; align-items: center;">Vergi Dairesi / No</div>
+            <div style="width: 25%; padding: 6px 5px; display: flex; align-items: center;">
+               ${escapeHtml(valueOrDash(detaylar.vergiDairesi))} ${detaylar.vergiNo ? '/ ' + escapeHtml(detaylar.vergiNo) : ''}
+            </div>
+          </div>
+
+          <!-- Row 7 -->
+          <div class="address-row" style="display: flex; border-bottom: 1px solid #000;">
+            <div style="width: 22%; background: #fafafa; border-right: 1px solid #000; padding: 6px 5px; font-weight: bold; display: flex; align-items: center;">Faaliyet Konusu</div>
+            <div style="width: 35%; border-right: 1px solid #000; padding: 6px 5px; display: flex; align-items: center;">${escapeHtml(valueOrDash(detaylar.faaliyet))}</div>
+            <div style="width: 18%; background: #fafafa; border-right: 1px solid #000; padding: 6px 5px; font-weight: bold; display: flex; align-items: center;">Telefon</div>
+            <div style="width: 25%; padding: 6px 5px; display: flex; align-items: center;">${escapeHtml(valueOrDash(detaylar.tel))}</div>
+          </div>
+        </div>
 
         <div class="section-title">Tahakkuk Edilecek Maddeler</div>
-        <table class="form">
+        <table class="form stretchable-table" style="margin-bottom: 6px;">
           ${selectedMaddelerHtml}
         </table>
 
         <div class="note">
-          Kişinin huzurunda/gıyabında hazırlanan işbu tutanak yukarıda açık bilgileri belirtilen şahsa/tüzel kişiye ${currentDate} tarihinde aşağıda isimleri sıralanan Belediye Zabıta görevlileri tarafından tebliğ edilmiştir.
+          Kişinin huzurunda/gıyabında hazırlanan işbu tutanak yukarıda açık bilgileri belirtilen şahsa/tüzel kişiye <strong>${escapeHtml(valueOrDash(detaylar.tebligTarihi || currentDate))}</strong> tarihinde aşağıda isimleri sıralanan Belediye Zabıta görevlileri tarafından tebliğ edilmiştir.
         </div>
 
-        <div class="signature">
-          <div class="signature-left">Tahakkuk İşlemi yapılacak Şahsın/Tüzel Kişinin İmzası</div>
-          <div class="signature-right">
-            <div class="head">Açıklama</div>
-            <div class="body">${escapeHtml(valueOrDash(detaylar.aciklama))}</div>
+        <div class="signature-block">
+          <div style="border-right: 1px solid #000; display: flex; flex-direction: column;">
+            <div style="background: #f2f2f2; border-bottom: 1px solid #000; text-align: center; font-weight: bold; padding: 6px; font-size: 10px;">Tahakkuk İşlemi yapılacak Şahsın/Tüzel Kişinin İmzası</div>
+            <div style="display: flex; padding: 6px; flex: 1;">
+              <div style="width: 60%; text-align: left; line-height: 1.8;">
+                ${detaylar.imzaAd ? `<div>${escapeHtml(detaylar.imzaAd)}</div>` : ''}
+                ${detaylar.imzaUnvan ? `<div>${escapeHtml(detaylar.imzaUnvan)}</div>` : ''}
+                ${detaylar.imzaTc ? `<div>${escapeHtml(detaylar.imzaTc)}</div>` : ''}
+              </div>
+              <div style="width: 40%; text-align: center; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 5px;">
+                <strong>(İmza)</strong>
+              </div>
+            </div>
+          </div>
+          <div style="display: flex; flex-direction: column;">
+            <div style="background: #f2f2f2; border-bottom: 1px solid #000; text-align: center; font-weight: bold; padding: 6px; font-size: 10px;">Açıklama</div>
+            <div style="padding: 6px; flex: 1;">${escapeHtml(valueOrDash(detaylar.aciklama)).replace(/\n/g, '<br/>')}</div>
           </div>
         </div>
 
         <div class="section-title">İşlemi Yapan Belediye Zabıta Görevlileri</div>
-        <table class="signer-table">
+        <table class="signer-table stretchable-table">
           <thead>
             <tr>
               <th>Adı Soyadı</th>

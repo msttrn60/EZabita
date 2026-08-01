@@ -80,7 +80,7 @@ export default function AdminHomeScreen({ navigation, user }) {
             </Pressable>
             <Pressable style={styles.linkCard} onPress={() => navigation.navigate('YazilanCezalar')}>
               <MaterialCommunityIcons name="file-document-multiple" size={28} color="#103d7d" />
-              <Text style={styles.linkLabel}>Yazılan Cezalar</Text>
+              <Text style={styles.linkLabel}>Yazılan Tutanaklar</Text>
             </Pressable>
           </View>
           <View style={styles.linkRow}>
@@ -94,9 +94,13 @@ export default function AdminHomeScreen({ navigation, user }) {
             </Pressable>
           </View>
           <View style={styles.linkRow}>
-            <Pressable style={styles.managementCard} onPress={() => navigation.navigate('SikayetHarita')}>
+            <Pressable style={[styles.linkCard, { width: '48%' }]} onPress={() => navigation.navigate('SikayetHarita')}>
               <MaterialCommunityIcons name="map-marker-radius" size={28} color="#103d7d" />
               <Text style={styles.linkLabel}>Şikayet Haritası</Text>
+            </Pressable>
+            <Pressable style={[styles.linkCard, { width: '48%', backgroundColor: '#eef2f8' }]} onPress={() => navigation.navigate('SendNotificationScreen')}>
+              <MaterialCommunityIcons name="bell-ring" size={28} color="#eab308" />
+              <Text style={styles.linkLabel}>Bildirim Gönder</Text>
             </Pressable>
           </View>
         </View>
