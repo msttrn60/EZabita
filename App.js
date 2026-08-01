@@ -80,6 +80,14 @@ if (Platform.OS === 'web') {
   const iconFontStyles = `@font-face {
     src: url(https://cdn.jsdelivr.net/npm/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf);
     font-family: MaterialCommunityIcons;
+  }
+  @font-face {
+    src: url(https://cdn.jsdelivr.net/npm/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf);
+    font-family: material-community;
+  }
+  @font-face {
+    src: url(https://cdn.jsdelivr.net/npm/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf);
+    font-family: "Material Design Icons";
   }`;
   const style = document.createElement('style');
   style.type = 'text/css';
